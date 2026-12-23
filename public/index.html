@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff6b2c" />
+  <meta name="description" content="PaisaRoast: voice-first Indian expense tracker that roasts bad spending and helps you save more money. Built with Sarvam AI." />
+  <title>PaisaRoast: Track. Get Roasted. Save More.</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">🔥</div>
+        <div>
+          <h1>Paisa<span>Roast</span></h1>
+          <p class="tagline">Track. Get roasted. Save more.</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <select id="langSelect" class="pill-select" aria-label="Roast language"></select>
+        <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙️</button>
+      </div>
+    </header>
+
+    <div id="engineBanner" class="banner hidden"></div>
+    <div id="demoBanner" class="banner demo hidden">
+      <span>👀 Viewing <b>sample data</b> for demo</span>
+      <button id="clearDemoBtn" class="link-btn">Reset / Clear demo data</button>
+    </div>
+
+    <!-- Budget hero -->
+    <section class="card hero">
+      <div class="hero-row">
+        <div>
+          <p class="muted small">Safe to spend today</p>
+          <p id="safeToday" class="big">₹0</p>
+          <p id="dailyLimitText" class="muted small">Daily limit ₹0</p>
+        </div>
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="ring-bg" />
+            <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg" />
+          </svg>
+          <div class="ring-label"><b id="ringPct">0%</b><span>of month used</span></div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="muted small">Spent today</span><b id="spentToday">₹0</b></div>
+        <div class="stat"><span class="muted small">Spent this month</span><b id="spentMonth">₹0</b></div>
+        <div class="stat"><span class="muted small">Left this month</span><b id="remainingMonth">₹0</b></div>
+        <div class="stat saved"><span class="muted small">💰 Money saved</span><b id="savedMonth">₹0</b></div>
+      </div>
+      <div class="budget-line">
+        <span class="muted small">Monthly budget <b id="budgetText">₹0</b></span>
+        <button id="editBudgetBtn" class="link-btn">Edit</button>
+      </div>
+    </section>
+
+    <!-- Logger -->
+    <section class="card">
+      <div class="section-head">
+        <h2>Log an expense</h2>
+        <div class="persona-chip" id="personaChip">😠 Strict Indian Parent</div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="voice">🎙️ Voice</button>
+        <button class="tab" data-tab="text">⌨️ Type</button>
+        <button class="tab" data-tab="sms">📩 UPI SMS</button>
+      </div>
+
+      <div class="tab-panel" id="panel-voice">
+        <button id="micBtn" class="mic" aria-label="Tap to speak">
+          <svg class="mic-icon" viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="#fff" stroke="none"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/></svg>
+        </button>
+        <p id="micStatus" class="muted center">Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"</p>
+        <p class="muted tiny center">English · Hinglish · हिन्दी · मराठी via Sarvam speech-to-text</p>
+        <div class="voice-edit">
+          <input id="voiceText" type="text" placeholder="Transcript appears here (you can edit)" />
+          <button id="voiceLogBtn" class="btn primary">Log</button>
+        </div>
+      </div>
+
+      <div class="tab-panel hidden" id="panel-text">
+        <form id="textForm" class="stack">
+          <input id="textInput" type="text" autocomplete="off" placeholder='e.g. "Swiggy 420 biryani 50% off coupon"' />
+          <div class="chips">
+            <button type="button" class="chip" data-fill="Swiggy 420 biryani 50% off coupon">🍔 Swiggy 420</button>
+            <button type="button" class="chip" data-fill="Blinkit 650 groceries">🥦 Groceries 650</button>
+            <button type="button" class="chip" data-fill="Myntra 1299 sneakers sale">👟 Sale sneakers</button>
+            <button type="button" class="chip" data-fill="Chai 20 tapri">☕ Chai 20</button>
+          </div>
+          <button class="btn primary" type="submit">Log &amp; roast me 🔥</button>
+        </form>
+      </div>
+
+      <div class="tab-panel hidden" id="panel-sms">
+        <form id="smsForm" class="stack">
+          <textarea id="smsInput" rows="3" placeholder="Paste a bank / UPI debit SMS, e.g. Rs. 450.00 debited from A/c XX1234 to VPA zomato@okaxis on 23-12-26"></textarea>
+          <div id="smsPreview" class="sms-preview hidden"></div>
+          <div class="chips">
+            <button type="button" class="chip" data-sms="Rs. 450.00 debited from A/c XX1234 to VPA zomato@okaxis on 23-12-26. Ref 998877">Zomato SMS</button>
+            <button type="button" class="chip" data-sms="INR 1,299.00 spent on HDFC Bank Card XX4321 at MYNTRA on 20-12-26">Myntra card SMS</button>
+          </div>
+          <button class="btn primary" type="submit">Parse &amp; log</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Roast result -->
+    <section id="roastCard" class="card roast hidden" aria-live="polite">
+      <div class="roast-head">
+        <span id="roastBadge" class="badge">WANT</span>
+        <span id="roastMeta" class="muted small"></span>
+      </div>
+      <p id="roastAmount" class="roast-amount"></p>
+      <blockquote id="roastText" class="roast-quote"></blockquote>
+      <p id="roastTip" class="tip"></p>
+      <div class="verdict-fix">
+        <span class="muted tiny">Wrong tag?</span>
+        <button class="tag-btn" data-verdict="NEED">Need</button>
+        <button class="tag-btn" data-verdict="WANT">Want</button>
+        <button class="tag-btn" data-verdict="OFFER_TRAP">Offer trap</button>
+      </div>
+      <div class="actions">
+        <button id="playRoastBtn" class="btn">🔊 Hear roast</button>
+        <button id="shareRoastBtn" class="btn accent">📤 Share card</button>
+      </div>
+      <p id="roastEngine" class="muted tiny"></p>
+    </section>
+
+    <!-- Should I buy -->
+    <section class="card">
+      <div class="section-head">
+        <h2>🤔 Should I buy this?</h2>
+        <span class="muted tiny">Check before you pay</span>
+      </div>
+      <form id="buyForm" class="stack">
+        <input id="buyItem" type="text" placeholder="Item, e.g. Boat headphones" autocomplete="off" />
+        <div class="row">
+          <input id="buyPrice" type="number" inputmode="decimal" min="1" placeholder="Price ₹" />
+          <input id="buyReason" type="text" placeholder="Reason, e.g. 50% off sale" autocomplete="off" />
+        </div>
+        <button class="btn dark" type="submit">Ask PaisaRoast</button>
+      </form>
+      <div id="buyResult" class="buy-result hidden" aria-live="polite">
+        <div class="roast-head">
+          <span id="buyBadge" class="badge big-badge">SKIP</span>
+          <span id="buyMeta" class="muted small"></span>
+        </div>
+        <blockquote id="buyRoast" class="roast-quote"></blockquote>
+        <p id="buyTip" class="tip"></p>
+        <p id="buyAlt" class="muted small"></p>
+        <div class="actions">
+          <button id="playBuyBtn" class="btn">🔊 Hear it</button>
+          <button id="shareBuyBtn" class="btn accent">📤 Share card</button>
+        </div>
+        <div class="actions">
+          <button id="skippedBtn" class="btn success">✅ I Skipped It! (+Money Saved)</button>
+          <button id="boughtBtn" class="btn ghost">I bought it anyway</button>
+        </div>
+        <p id="buyEngine" class="muted tiny"></p>
+      </div>
+    </section>
+
+    <!-- Breakdown -->
+    <section class="card">
+      <div class="section-head"><h2>Need vs Want vs Offer Trap</h2><span id="monthLabel" class="muted tiny"></span></div>
+      <div class="split-bar" id="splitBar"><span class="seg need"></span><span class="seg want"></span><span class="seg trap"></span></div>
+      <div class="legend">
+        <div><i class="dot need"></i>Need <b id="needAmt">₹0</b></div>
+        <div><i class="dot want"></i>Want <b id="wantAmt">₹0</b></div>
+        <div><i class="dot trap"></i>Offer trap <b id="trapAmt">₹0</b></div>
+      </div>
+      <h3 class="sub">Last 7 days</h3>
+      <div id="trend" class="trend"></div>
+      <h3 class="sub">By category</h3>
+      <div id="categories" class="cats"></div>
+    </section>
+
+    <!-- Recent -->
+    <section class="card">
+      <div class="section-head"><h2>Recent expenses</h2><span id="expCount" class="muted tiny"></span></div>
+      <ul id="expenseList" class="list"></ul>
+      <div id="skipsBlock" class="hidden">
+        <h3 class="sub">✅ Smart skips</h3>
+        <ul id="skipList" class="list"></ul>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>Powered by <b>Sarvam AI</b>: Saaras speech-to-text · Sarvam LLM · Bulbul voice · Mayura translate</p>
+      <p class="muted tiny">#PaisaRoast · Sarvam Year-End Hackathon · Resolution 03: Save More Money</p>
+    </footer>
+  </div>
+
+  <!-- Settings sheet -->
+  <div id="settingsSheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body">
+      <div class="section-head"><h2>Settings</h2><button id="closeSettings" class="icon-btn">✕</button></div>
+      <label class="field">Monthly budget (₹)<input id="budgetInput" type="number" min="1" inputmode="numeric" /></label>
+      <div class="field">Roast persona
+        <div class="persona-list" id="personaList">
+          <button class="persona-opt" data-persona="parent"><span>😠</span><b>Strict Indian Parent</b><small>"Beta, paise ped pe ugte hain kya?"</small></button>
+          <button class="persona-opt" data-persona="friend"><span>😏</span><b>Sarcastic Best Friend</b><small>"Bold of you to assume payday will save you."</small></button>
+          <button class="persona-opt" data-persona="coach"><span>🧘</span><b>Calm Financial Coach</b><small>"Wants are fine, just make them deliberate."</small></button>
+        </div>
+      </div>
+      <label class="field">Roast language<select id="langSelect2"></select></label>
+      <button id="saveSettings" class="btn primary">Save</button>
+      <hr />
+      <div class="stack">
+        <button id="loadDemoBtn" class="btn">👀 Load sample data</button>
+        <button id="clearDemoBtn2" class="btn">🧹 Reset / Clear demo data</button>
+        <button id="resetAllBtn" class="btn danger">🗑️ Delete all my data</button>
+      </div>
+      <p id="healthInfo" class="muted tiny"></p>
+    </div>
+  </div>
+
+  <!-- Share card modal -->
+  <div id="shareModal" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-body">
+      <div class="section-head"><h2>Spend Roast Card</h2><button id="closeShare" class="icon-btn">✕</button></div>
+      <canvas id="shareCanvas" width="1080" height="1350"></canvas>
+      <div class="actions">
+        <button id="downloadCardBtn" class="btn primary">⬇️ Download PNG</button>
+        <button id="nativeShareBtn" class="btn accent">📤 Share</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <audio id="player" preload="auto"></audio>
+  <script src="/app.js"></script>
+</body>
+</html>

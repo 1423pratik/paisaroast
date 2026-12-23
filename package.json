@@ -1,0 +1,20 @@
+{
+  "name": "paisaroast",
+  "version": "1.0.0",
+  "description": "PaisaRoast — Voice-first Indian Expense Tracker & Spend-Roast Agent built with Sarvam AI",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/api.test.js"
+  },
+  "author": "1423pratik",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}
