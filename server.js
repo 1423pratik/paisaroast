@@ -16,6 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
+const { AsyncLocalStorage } = require('async_hooks');
 const express = require('express');
 const multer = require('multer');
 
@@ -33,8 +34,6 @@ const multer = require('multer');
 })();
 
 const PORT = Number(process.env.PORT) || 4100;
-const DATA_DIR = path.join(__dirname, 'data');
-const STORE_PATH = path.join(DATA_DIR, 'store.json');
 const SARVAM_BASE = 'https://api.sarvam.ai';
 
 const MODELS = {
@@ -86,9 +85,98 @@ function noteFailure(kind, err) {
   sarvamStatus.lastError = { code: err.code || String(err.status || 'error'), message: err.message, at: new Date().toISOString() };
 }
 
+// ---------------------------------------------------------------------------
+// Sarvam credit protection: in-memory rate limits on every outbound Sarvam call.
+//  - per IP: RATE_LIMIT_PER_IP_HOURLY calls in a rolling hour (default 15)
+//  - global: RATE_LIMIT_GLOBAL_DAILY calls per IST day across all visitors (default 150)
+// Set a limit to 0 to block Sarvam calls entirely (offline engine only).
+// ---------------------------------------------------------------------------
+const requestContext = new AsyncLocalStorage();
+
+function envLimit(name, fallback) {
+  const v = Number(process.env[name]);
+  return process.env[name] !== undefined && String(process.env[name]).trim() !== '' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
+}
+const RATE_LIMITS = {
+  perIpHourly: envLimit('RATE_LIMIT_PER_IP_HOURLY', 15),
+  globalDaily: envLimit('RATE_LIMIT_GLOBAL_DAILY', 150),
+};
+const HOUR_MS = 60 * 60 * 1000;
+const ipHits = new Map(); // ip -> timestamps (ms) of Sarvam calls in the last hour
+let dailyUsage = { day: '', used: 0, blocked: 0 };
+const rateLimitStats = { blockedIp: 0, blockedGlobal: 0 };
+
+function rollDaily() {
+  const day = ymd();
+  if (dailyUsage.day !== day) dailyUsage = { day, used: 0, blocked: 0 };
+}
+function recentHits(ip, now) {
+  const hits = (ipHits.get(ip) || []).filter((t) => now - t < HOUR_MS);
+  if (hits.length) ipHits.set(ip, hits); else ipHits.delete(ip);
+  return hits;
+}
+function clientIp(req) {
+  return String(req.ip || (req.socket && req.socket.remoteAddress) || 'unknown');
+}
+
+class RateLimitError extends SarvamError {
+  constructor(scope, retryAfterSec) {
+    super(scope === 'global'
+      ? 'The daily Sarvam AI limit for this demo has been reached. It resets at midnight IST.'
+      : 'Too many AI requests from your connection in the last hour. Please try again later.', 429, 'rate_limited');
+    this.scope = scope;
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+/** Reserve one Sarvam call for the current request, or throw RateLimitError. */
+function takeSarvamSlot() {
+  const ctx = requestContext.getStore();
+  const ip = (ctx && ctx.ip) || 'unknown';
+  const now = Date.now();
+  rollDaily();
+  if (dailyUsage.used >= RATE_LIMITS.globalDaily) {
+    dailyUsage.blocked++; rateLimitStats.blockedGlobal++;
+    if (ctx) ctx.rateLimited = 'global';
+    // seconds until next IST midnight
+    const p = istParts();
+    const secsToday = Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second);
+    throw new RateLimitError('global', Math.max(1, 86400 - secsToday));
+  }
+  const hits = recentHits(ip, now);
+  if (hits.length >= RATE_LIMITS.perIpHourly) {
+    rateLimitStats.blockedIp++;
+    if (ctx) ctx.rateLimited = 'ip';
+    throw new RateLimitError('ip', Math.max(1, Math.ceil((hits[0] + HOUR_MS - now) / 1000)));
+  }
+  hits.push(now);
+  ipHits.set(ip, hits);
+  dailyUsage.used++;
+}
+
+function rateLimitStatus(ip) {
+  rollDaily();
+  const hits = ip ? recentHits(ip, Date.now()) : [];
+  return {
+    perIpHourly: RATE_LIMITS.perIpHourly,
+    globalDaily: RATE_LIMITS.globalDaily,
+    globalUsedToday: dailyUsage.used,
+    globalRemainingToday: Math.max(0, RATE_LIMITS.globalDaily - dailyUsage.used),
+    day: dailyUsage.day,
+    yourIpUsedLastHour: hits.length,
+    yourIpRemaining: Math.max(0, RATE_LIMITS.perIpHourly - hits.length),
+    blocked: { ip: rateLimitStats.blockedIp, global: rateLimitStats.blockedGlobal },
+    resetsDailyAt: 'midnight Asia/Kolkata',
+  };
+}
+
+// Periodically drop idle IPs so the map cannot grow without bound.
+setInterval(() => { const now = Date.now(); for (const ip of [...ipHits.keys()]) recentHits(ip, now); }, 10 * 60 * 1000).unref();
+
 async function sarvamFetch(kind, url, options, timeoutMs = 45000) {
   const key = apiKey();
   if (!key) throw new SarvamError('SARVAM_API_KEY is not configured on the server.', 503, 'no_key');
+  takeSarvamSlot();
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
@@ -116,34 +204,51 @@ async function sarvamFetch(kind, url, options, timeoutMs = 45000) {
 }
 
 // ---------------------------------------------------------------------------
-// Persistence
+// User data lives in each visitor's browser (localStorage), not on the server.
+// The server is stateless: AI routes receive the caller's budget context in the
+// request body ("context") and never read or write a shared store.
 // ---------------------------------------------------------------------------
-const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '' };
+const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 0 };
 
 function emptyStore() {
   return { settings: { ...DEFAULT_SETTINGS }, expenses: [], skips: [], demo: false };
 }
 
-function readStore() {
-  try {
-    if (!fs.existsSync(STORE_PATH)) return emptyStore();
-    const s = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-    return {
-      settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
-      expenses: Array.isArray(s.expenses) ? s.expenses : [],
-      skips: Array.isArray(s.skips) ? s.skips : [],
-      demo: !!s.demo,
-    };
-  } catch (_) {
-    return emptyStore();
-  }
+function cleanDate(v) {
+  const s = String(v || '');
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 19) : istStamp();
 }
 
-function writeStore(store) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = STORE_PATH + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, STORE_PATH);
+/** Build a per-request store from the context the browser sends. Missing or bad fields fall back to defaults. */
+function storeFromContext(body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const c = b.context && typeof b.context === 'object' ? b.context : {};
+  const st = c.settings && typeof c.settings === 'object' ? c.settings : {};
+  const store = emptyStore();
+  const budget = Number(st.monthlyBudget);
+  if (budget > 0 && budget <= 1e9) store.settings.monthlyBudget = r2(budget);
+  if (PERSONAS[st.persona]) store.settings.persona = st.persona;
+  if (LANGUAGES[st.language]) store.settings.language = st.language;
+  if (typeof st.name === 'string') store.settings.name = st.name.slice(0, 40);
+  const goal = Number(st.savingsGoal);
+  if (goal > 0 && goal <= 1e9) store.settings.savingsGoal = r2(goal);
+  if (Array.isArray(c.expenses)) {
+    store.expenses = c.expenses.slice(-3000)
+      .filter((e) => e && typeof e === 'object' && Number(e.amount) > 0)
+      .map((e) => ({
+        date: cleanDate(e.date),
+        amount: r2(Number(e.amount)),
+        category: String(e.category || 'Other').slice(0, 30),
+        verdict: VALID_VERDICTS.has(e.verdict) ? e.verdict : 'WANT',
+      }));
+  }
+  if (Array.isArray(c.skips)) {
+    store.skips = c.skips.slice(-1000)
+      .filter((k) => k && typeof k === 'object' && Number(k.amount) > 0)
+      .map((k) => ({ date: cleanDate(k.date), amount: r2(Number(k.amount)) }));
+  }
+  store.demo = !!c.demo;
+  return store;
 }
 
 function uid() {
@@ -151,16 +256,51 @@ function uid() {
 }
 
 // ---------------------------------------------------------------------------
-// Date helpers (local time, stored as YYYY-MM-DDTHH:mm:ss without zone)
+// Date helpers: always Indian Standard Time (Asia/Kolkata), stored as
+// YYYY-MM-DDTHH:mm:ss without zone, whatever timezone the server runs in.
 // ---------------------------------------------------------------------------
+const APP_TZ = 'Asia/Kolkata';
+const IST_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 function pad(n) { return String(n).padStart(2, '0'); }
-function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-function localStamp(d = new Date()) { return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+
+function istParts(d = new Date()) {
+  const out = {};
+  for (const p of IST_PARTS.formatToParts(d)) out[p.type] = p.value;
+  if (out.hour === '24') out.hour = '00';
+  return out;
+}
+function ymd(d = new Date()) { const p = istParts(d); return p.year + '-' + p.month + '-' + p.day; }
+function localStamp(d = new Date()) { const p = istParts(d); return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute + ':' + p.second; }
+const istStamp = localStamp;
+
+/** Shift a YYYY-MM-DD key by whole days (calendar arithmetic, timezone independent). */
+function shiftDay(key, delta) {
+  const [y, m, d] = key.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + delta));
+  return t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate());
+}
+function weekdayShort(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+}
 
 function monthInfo(now = new Date()) {
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const day = now.getDate();
-  return { daysInMonth, day, daysLeft: daysInMonth - day + 1, monthKey: ymd(now).slice(0, 7), today: ymd(now) };
+  const today = ymd(now);
+  const [y, m, day] = today.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { daysInMonth, day, daysLeft: daysInMonth - day + 1, monthKey: today.slice(0, 7), today };
+}
+
+/** Accept "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm[:ss]" as IST wall time; other parseable values are converted to IST. */
+function parseClientDate(v) {
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s + 'T12:00:00';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.length === 16 ? s + ':00' : s;
+  const d = new Date(s);
+  return isNaN(d) ? localStamp() : localStamp(d);
 }
 
 function inr(n) {
@@ -200,10 +340,8 @@ function computeSummary(store) {
 
   const trend = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const key = ymd(d);
-    trend.push({ date: key, label: d.toLocaleDateString('en-IN', { weekday: 'short' }), total: r2(sum(store.expenses.filter((e) => String(e.date).slice(0, 10) === key))) });
+    const key = shiftDay(mi.today, -i);
+    trend.push({ date: key, label: weekdayShort(key), total: r2(sum(store.expenses.filter((e) => String(e.date).slice(0, 10) === key))) });
   }
 
   return {
@@ -654,11 +792,11 @@ async function sarvamSTT(buffer, mime, filename) {
 // Demo data
 // ---------------------------------------------------------------------------
 function demoData() {
-  const now = new Date();
+  const today = ymd();
   const day = (offset, h = 13) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset, h, 15);
-    if (d.getMonth() !== now.getMonth()) d.setDate(1);
-    return localStamp(d);
+    let d = shiftDay(today, -offset);
+    if (d.slice(0, 7) !== today.slice(0, 7)) d = today.slice(0, 7) + '-01';
+    return d + 'T' + pad(h) + ':15:00';
   };
   const mk = (offset, amount, merchant, item, category, verdict, roast, source = 'text') => ({
     id: 'demo-' + uid(), date: day(offset), amount, merchant, item, category, verdict, roast,
@@ -689,27 +827,16 @@ function demoData() {
 // ---------------------------------------------------------------------------
 const app = express();
 app.disable('x-powered-by');
+// Behind Render / other proxies the client IP is in X-Forwarded-For.
+app.set('trust proxy', envLimit('TRUST_PROXY_HOPS', 1) || false);
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', (req, res, next) => requestContext.run({ ip: clientIp(req), rateLimited: null }, next));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
 function personaOf(store, body) {
   const p = (body && body.persona) || store.settings.persona;
   return PERSONAS[p] ? p : 'parent';
-}
-
-function statePayload(store) {
-  const recent = [...store.expenses].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 60);
-  const skips = [...store.skips].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
-  return {
-    settings: store.settings,
-    summary: computeSummary(store),
-    expenses: recent,
-    skips,
-    demo: store.demo,
-    languages: LANGUAGES,
-    personas: Object.values(PERSONAS).map(({ id, name }) => ({ id, name })),
-  };
 }
 
 async function localize(obj, fields, lang) {
@@ -727,25 +854,23 @@ app.get('/api/health', (req, res) => {
     ok: true,
     app: 'PaisaRoast',
     time: new Date().toISOString(),
+    timeIST: localStamp(),
+    timeZone: APP_TZ,
+    storage: 'browser-localStorage',
     sarvam: { configured: !!apiKey(), models: MODELS, calls: sarvamStatus.calls, lastError: sarvamStatus.lastError },
+    rateLimit: rateLimitStatus(clientIp(req)),
   });
 });
 
-app.get('/api/state', (req, res) => res.json(statePayload(readStore())));
-
-app.post('/api/settings', (req, res) => {
-  const store = readStore();
-  const b = req.body || {};
-  if (b.monthlyBudget !== undefined) {
-    const v = Number(b.monthlyBudget);
-    if (!(v > 0) || v > 1e9) return res.status(400).json({ error: 'Monthly budget must be a positive number.' });
-    store.settings.monthlyBudget = r2(v);
-  }
-  if (b.persona && PERSONAS[b.persona]) store.settings.persona = b.persona;
-  if (b.language && LANGUAGES[b.language]) store.settings.language = b.language;
-  if (typeof b.name === 'string') store.settings.name = b.name.slice(0, 40);
-  writeStore(store);
-  res.json(statePayload(store));
+// App configuration only. Each visitor's data is kept in their own browser.
+app.get('/api/config', (req, res) => {
+  res.json({
+    defaults: DEFAULT_SETTINGS,
+    languages: LANGUAGES,
+    personas: Object.values(PERSONAS).map(({ id, name }) => ({ id, name })),
+    timeZone: APP_TZ,
+    today: ymd(),
+  });
 });
 
 app.post('/api/parse-sms', (req, res) => {
@@ -758,7 +883,7 @@ app.post('/api/parse-sms', (req, res) => {
 app.post('/api/log-expense', async (req, res) => {
   try {
     const b = req.body || {};
-    const store = readStore();
+    const store = storeFromContext(b);
     const persona = personaOf(store, b);
     const source = ['voice', 'sms', 'text'].includes(b.source) ? b.source : 'text';
     let text = String(b.text || b.sms || '').trim().slice(0, 1000);
@@ -780,7 +905,7 @@ app.post('/api/log-expense', async (req, res) => {
 
     const expense = {
       id: uid(),
-      date: b.date && !isNaN(Date.parse(b.date)) ? localStamp(new Date(b.date)) : localStamp(),
+      date: b.date ? parseClientDate(b.date) : localStamp(),
       amount: a.amount,
       merchant: a.merchant,
       item: a.item,
@@ -793,43 +918,21 @@ app.post('/api/log-expense', async (req, res) => {
       persona,
       engine: a.engine,
     };
+    // Not stored on the server: the browser saves the returned expense locally.
     store.expenses.push(expense);
-    writeStore(store);
 
     const lang = b.language || store.settings.language;
     const loc = await localize(expense, ['roast', 'tip'], lang);
-    if (loc.ok && loc.lang !== 'en-IN') writeStore(store);
-    res.json({ expense, summary: computeSummary(store), state: statePayload(store), localization: loc, engine: a.engine, engineNote: a.engineNote || null, engineCode: a.engineCode || null, persona });
+    res.json({ expense, summary: computeSummary(store), localization: loc, engine: a.engine, engineNote: a.engineNote || null, engineCode: a.engineCode || null, persona });
   } catch (e) {
     res.status(500).json({ error: 'Could not log expense: ' + e.message });
   }
 });
 
-app.delete('/api/expenses/:id', (req, res) => {
-  const store = readStore();
-  const before = store.expenses.length;
-  store.expenses = store.expenses.filter((e) => e.id !== req.params.id);
-  if (store.expenses.length === before) return res.status(404).json({ error: 'Expense not found.' });
-  writeStore(store);
-  res.json(statePayload(store));
-});
-
-app.patch('/api/expenses/:id', (req, res) => {
-  const store = readStore();
-  const e = store.expenses.find((x) => x.id === req.params.id);
-  if (!e) return res.status(404).json({ error: 'Expense not found.' });
-  const b = req.body || {};
-  if (b.verdict && VALID_VERDICTS.has(b.verdict)) e.verdict = b.verdict;
-  if (Number(b.amount) > 0) e.amount = r2(Number(b.amount));
-  if (b.category) e.category = String(b.category).slice(0, 30);
-  writeStore(store);
-  res.json(statePayload(store));
-});
-
 app.post('/api/should-i-buy', async (req, res) => {
   try {
     const b = req.body || {};
-    const store = readStore();
+    const store = storeFromContext(b);
     const persona = personaOf(store, b);
     const item = String(b.item || '').trim().slice(0, 120);
     const price = Number(b.price) > 0 ? r2(Number(b.price)) : extractAmount(item + ' ' + (b.price || ''));
@@ -847,27 +950,9 @@ app.post('/api/should-i-buy', async (req, res) => {
   }
 });
 
-app.post('/api/skips', (req, res) => {
-  const b = req.body || {};
-  const amount = Number(b.amount);
-  if (!(amount > 0)) return res.status(400).json({ error: 'Saved amount must be positive.' });
-  const store = readStore();
-  const skip = { id: uid(), date: localStamp(), item: String(b.item || 'Impulse buy').slice(0, 80), amount: r2(amount), reason: String(b.reason || '').slice(0, 200) };
-  store.skips.push(skip);
-  writeStore(store);
-  res.json({ skip, state: statePayload(store) });
-});
-
-app.delete('/api/skips/:id', (req, res) => {
-  const store = readStore();
-  store.skips = store.skips.filter((s) => s.id !== req.params.id);
-  writeStore(store);
-  res.json(statePayload(store));
-});
-
 app.post('/api/bought-anyway', async (req, res) => {
   const b = req.body || {};
-  const store = readStore();
+  const store = storeFromContext(b);
   const persona = personaOf(store, b);
   const price = Number(b.price);
   if (!(price > 0)) return res.status(400).json({ error: 'Price must be positive.' });
@@ -879,9 +964,8 @@ app.post('/api/bought-anyway', async (req, res) => {
     note: text.slice(0, 300), source: 'text', persona, engine: a.engine,
   };
   store.expenses.push(expense);
-  writeStore(store);
   const loc = await localize(expense, ['roast', 'tip'], b.language || store.settings.language);
-  res.json({ expense, state: statePayload(store), localization: loc, engine: a.engine, engineNote: a.engineNote || null });
+  res.json({ expense, summary: computeSummary(store), localization: loc, engine: a.engine, engineNote: a.engineNote || null });
 });
 
 app.post('/api/translate', async (req, res) => {
@@ -897,13 +981,14 @@ app.post('/api/translate', async (req, res) => {
     for (const t of inputs) out.push(await sarvamTranslate(t, target, source));
     res.json({ translations: out, translated_text: out[0], target, engine: 'sarvam', model: MODELS.translate });
   } catch (e) {
+    if (e.status === 429) return res.json({ translations: inputs, translated_text: inputs[0], target, engine: 'fallback', rateLimited: true, code: e.code, note: e.message });
     res.status(e.status === 503 ? 503 : 502).json({ error: 'Translation unavailable: ' + e.message, code: e.code, translations: inputs, target, engine: 'fallback' });
   }
 });
 
 app.post('/api/tts', async (req, res) => {
   const b = req.body || {};
-  const store = readStore();
+  const store = storeFromContext(b);
   const text = String(b.text || '').trim();
   if (!text) return res.status(400).json({ error: 'No text to speak.' });
   const lang = LANGUAGES[b.language] ? b.language : 'en-IN';
@@ -912,7 +997,8 @@ app.post('/api/tts', async (req, res) => {
     const audio = await sarvamTTS(text, lang, persona);
     res.json({ audio, mime: 'audio/wav', engine: 'sarvam', model: MODELS.tts, speaker: (PERSONAS[persona] || PERSONAS.parent).speaker, language: lang });
   } catch (e) {
-    res.status(e.status === 503 ? 503 : 502).json({ error: 'Voice unavailable: ' + e.message, code: e.code, engine: 'fallback', fallback: 'browser-speech' });
+    if (e.status === 429) res.set('Retry-After', String(e.retryAfterSec || 60));
+    res.status(e.status === 429 ? 429 : e.status === 503 ? 503 : 502).json({ error: e.status === 429 ? e.message + ' Using your device voice instead.' : 'Voice unavailable: ' + e.message, code: e.code, rateLimited: e.status === 429, engine: 'fallback', fallback: 'browser-speech' });
   }
 });
 
@@ -924,38 +1010,14 @@ app.post('/api/stt', upload.single('file'), async (req, res) => {
     const sms = parseSms(r.transcript);
     res.json({ ...r, amount: extractAmount(r.transcript), engine: 'sarvam', model: MODELS.stt, smsHint: sms && !sms.credit ? sms : null });
   } catch (e) {
-    res.status(e.status === 503 ? 503 : 502).json({ error: 'Speech-to-text unavailable: ' + e.message, code: e.code, engine: 'fallback' });
+    if (e.status === 429) res.set('Retry-After', String(e.retryAfterSec || 60));
+    res.status(e.status === 429 ? 429 : e.status === 503 ? 503 : 502).json({ error: e.status === 429 ? e.message + ' You can type the expense instead.' : 'Speech-to-text unavailable: ' + e.message, code: e.code, rateLimited: e.status === 429, engine: 'fallback' });
   }
 });
 
-app.post('/api/demo', (req, res) => {
-  const store = readStore();
-  store.expenses = store.expenses.filter((e) => !e.demo);
-  store.skips = store.skips.filter((s) => !s.demo);
-  const d = demoData();
-  store.expenses.push(...d.expenses);
-  store.skips.push(...d.skips);
-  store.demo = true;
-  writeStore(store);
-  res.json(statePayload(store));
-});
-
-app.post('/api/demo/clear', (req, res) => {
-  const store = readStore();
-  store.expenses = store.expenses.filter((e) => !e.demo);
-  store.skips = store.skips.filter((s) => !s.demo);
-  store.demo = false;
-  writeStore(store);
-  res.json(statePayload(store));
-});
-
-app.post('/api/reset', (req, res) => {
-  const store = readStore();
-  const fresh = emptyStore();
-  if ((req.body || {}).keepSettings) fresh.settings = store.settings;
-  writeStore(fresh);
-  res.json(statePayload(fresh));
-});
+// Sample data for visitors who choose "Load sample data". Generated fresh, never stored on the server.
+app.get('/api/demo', (req, res) => res.json(demoData()));
+app.post('/api/demo', (req, res) => res.json(demoData()));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
@@ -970,4 +1032,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, parseSms, extractAmount, computeSummary };
+module.exports = { app, parseSms, extractAmount, computeSummary, storeFromContext, localStamp, ymd };

@@ -3,7 +3,147 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const state = { data: null, lastExpense: null, lastCheck: null, shareTarget: null, recording: null, health: null };
+  const state = { data: null, lastExpense: null, lastCheck: null, shareTarget: null, recording: null, health: null, config: null };
+
+  // ---------------------------------------------------------------- local store
+  // Every visitor's data (expenses, skips / Money Saved, budget, savings goal,
+  // persona, language, onboarding flag) lives only in their own browser.
+  const STORE_KEY = 'paisaroast.v1';
+  const PERSONAS_OK = ['parent', 'friend', 'coach'];
+  const LANGS = { 'en-IN': 'English', 'hi-IN': 'हिन्दी', 'mr-IN': 'मराठी', 'ta-IN': 'தமிழ்', 'te-IN': 'తెలుగు', 'kn-IN': 'ಕನ್ನಡ', 'bn-IN': 'বাংলা', 'gu-IN': 'ગુજરાતી' };
+  const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 0 };
+
+  function emptyLocal() {
+    return { version: 1, settings: { ...DEFAULT_SETTINGS }, expenses: [], skips: [], demo: false, onboarded: false };
+  }
+  function normalizeLocal(raw) {
+    const d = emptyLocal();
+    if (!raw || typeof raw !== 'object') return d;
+    const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+    if (Number(st.monthlyBudget) > 0) d.settings.monthlyBudget = Math.round(Number(st.monthlyBudget) * 100) / 100;
+    if (PERSONAS_OK.includes(st.persona)) d.settings.persona = st.persona;
+    if (LANGS[st.language]) d.settings.language = st.language;
+    if (typeof st.name === 'string') d.settings.name = st.name.slice(0, 40);
+    if (Number(st.savingsGoal) > 0) d.settings.savingsGoal = Math.round(Number(st.savingsGoal) * 100) / 100;
+    if (Array.isArray(raw.expenses)) d.expenses = raw.expenses.filter((e) => e && typeof e === 'object' && e.id && Number(e.amount) > 0);
+    if (Array.isArray(raw.skips)) d.skips = raw.skips.filter((k) => k && typeof k === 'object' && k.id && Number(k.amount) > 0);
+    d.demo = !!raw.demo;
+    d.onboarded = !!raw.onboarded;
+    return d;
+  }
+  let memoryStore = null; // used only if localStorage is unavailable (e.g. blocked)
+  function loadLocal() {
+    if (memoryStore) return memoryStore;
+    try {
+      const txt = localStorage.getItem(STORE_KEY);
+      return normalizeLocal(txt ? JSON.parse(txt) : null);
+    } catch (_) { return emptyLocal(); }
+  }
+  function saveLocal(d) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(d)); memoryStore = null; }
+    catch (_) { memoryStore = d; }
+  }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // ---------------------------------------------------------------- IST dates
+  const IST_PARTS = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function istToday() {
+    const p = {};
+    for (const x of IST_PARTS.formatToParts(new Date())) p[x.type] = x.value;
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  function shiftDay(key, delta) {
+    const [y, m, d] = key.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d + delta));
+    return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+  }
+  // Stored stamps are IST wall time; show them as-is regardless of the device timezone.
+  function formatWhen(v) {
+    const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+    if (!m) return '';
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    let out = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    if (m[4] !== undefined) {
+      const h = +m[4];
+      out += ' · ' + (h % 12 || 12) + ':' + m[5] + (h < 12 ? ' am' : ' pm');
+    }
+    return out;
+  }
+  function istStamp() {
+    const p = {};
+    for (const x of IST_PARTS.formatToParts(new Date())) p[x.type] = x.value;
+    return p.year + '-' + p.month + '-' + p.day + 'T' + (p.hour === '24' ? '00' : p.hour) + ':' + p.minute + ':' + p.second;
+  }
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const sumAmt = (list) => list.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+
+  // Same budget math as the server, with day / month boundaries pinned to IST.
+  function computeSummary(store) {
+    const today = istToday();
+    const [y, m, day] = today.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const daysLeft = daysInMonth - day + 1;
+    const monthKey = today.slice(0, 7);
+    const budget = Number(store.settings.monthlyBudget) || 0;
+    const monthExp = store.expenses.filter((e) => String(e.date).slice(0, 7) === monthKey);
+    const todayExp = monthExp.filter((e) => String(e.date).slice(0, 10) === today);
+    const monthSkips = store.skips.filter((k) => String(k.date).slice(0, 7) === monthKey);
+    const spentMonth = sumAmt(monthExp);
+    const spentToday = sumAmt(todayExp);
+    const savedMonth = sumAmt(monthSkips);
+    const savedTotal = sumAmt(store.skips);
+    const dailyLimit = daysLeft > 0 ? Math.max(0, (budget - (spentMonth - spentToday)) / daysLeft) : 0;
+    const byVerdict = { NEED: 0, WANT: 0, OFFER_TRAP: 0 };
+    const byCategory = {};
+    for (const e of monthExp) {
+      const v = byVerdict[e.verdict] !== undefined ? e.verdict : 'WANT';
+      byVerdict[v] += Number(e.amount) || 0;
+      byCategory[e.category || 'Other'] = (byCategory[e.category || 'Other'] || 0) + (Number(e.amount) || 0);
+    }
+    const trend = [];
+    for (let i = 6; i >= 0; i--) {
+      const key = shiftDay(today, -i);
+      const [ty, tm, td] = key.split('-').map(Number);
+      trend.push({ date: key, label: new Date(Date.UTC(ty, tm - 1, td)).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }), total: r2(sumAmt(store.expenses.filter((e) => String(e.date).slice(0, 10) === key))) });
+    }
+    return {
+      monthKey, today, daysInMonth, daysLeft, monthlyBudget: budget,
+      spentMonth: r2(spentMonth), spentToday: r2(spentToday), remainingMonth: r2(budget - spentMonth),
+      dailyLimit: r2(dailyLimit), safeToday: r2(dailyLimit - spentToday),
+      savedMonth: r2(savedMonth), savedTotal: r2(savedTotal), skipsCount: monthSkips.length, expenseCount: monthExp.length,
+      savingsGoal: Number(store.settings.savingsGoal) || 0,
+      byVerdict: { NEED: r2(byVerdict.NEED), WANT: r2(byVerdict.WANT), OFFER_TRAP: r2(byVerdict.OFFER_TRAP) },
+      byCategory: Object.fromEntries(Object.entries(byCategory).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, r2(v)])),
+      trend,
+    };
+  }
+
+  const byDateDesc = (a, b) => String(b.date).localeCompare(String(a.date));
+  function buildView(d = loadLocal()) {
+    return {
+      settings: d.settings,
+      summary: computeSummary(d),
+      expenses: [...d.expenses].sort(byDateDesc).slice(0, 60),
+      skips: [...d.skips].sort(byDateDesc).slice(0, 20),
+      demo: d.demo,
+      onboarded: d.onboarded,
+    };
+  }
+  function refresh() { render(buildView()); }
+
+  /** Compact context sent with AI requests so the stateless server can use this visitor's budget. */
+  function aiContext() {
+    const d = loadLocal();
+    return {
+      settings: d.settings,
+      expenses: d.expenses.slice(-1000).map((e) => ({ date: e.date, amount: e.amount, category: e.category, verdict: e.verdict })),
+      skips: d.skips.slice(-300).map((k) => ({ date: k.date, amount: k.amount })),
+    };
+  }
 
   const PERSONA_LABEL = { parent: '😠 Strict Indian Parent', friend: '😏 Sarcastic Best Friend', coach: '🧘 Calm Financial Coach' };
   const CAT_EMOJI = {
@@ -83,8 +223,7 @@
     // expenses
     $('expCount').textContent = data.expenses.length ? data.expenses.length + ' logged' : '';
     $('expenseList').innerHTML = data.expenses.length ? data.expenses.map((e) => {
-      const d = new Date(e.date);
-      const when = isNaN(d) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      const when = formatWhen(e.date);
       const src = e.source === 'voice' ? '🎙️' : e.source === 'sms' ? '📩' : '⌨️';
       return '<li class="item" data-id="' + esc(e.id) + '"><div class="emoji">' + (CAT_EMOJI[e.category] || '💸') + '</div>' +
         '<div><div class="t">' + esc(e.merchant && e.merchant !== 'Unknown' ? e.merchant : (e.item || 'Expense')) + '</div>' +
@@ -98,6 +237,7 @@
     $('skipList').innerHTML = data.skips.map((k) => '<li class="item" data-id="' + esc(k.id) + '"><div class="emoji">✅</div><div><div class="t">' + esc(k.item) + '</div><div class="m">' + esc(k.reason || 'Skipped impulse buy') + (k.demo ? ' · sample' : '') + '</div></div><div class="amt" style="color:var(--saved)">+' + inr(k.amount) + '</div><button class="del del-skip" title="Remove">🗑️</button></li>').join('');
 
     $('demoBanner').classList.toggle('hidden', !data.demo);
+    $('welcomeBanner').classList.toggle('hidden', !!data.onboarded || !!data.demo || data.expenses.length > 0 || data.skips.length > 0);
     $('personaChip').textContent = PERSONA_LABEL[data.settings.persona] || PERSONA_LABEL.parent;
     $('langSelect').value = data.settings.language;
     $('langSelect2').value = data.settings.language;
@@ -106,6 +246,7 @@
 
   function engineNote(engine, note, code) {
     if (engine === 'sarvam') return 'Analysed by Sarvam LLM';
+    if (code === 'rate_limited') return 'Offline roast engine (demo AI limit reached for now, try again later)';
     if (code === 'insufficient_quota_error') return 'Offline roast engine (Sarvam API: no credits available on this key)';
     return 'Offline roast engine' + (note ? ' (' + note + ')' : '');
   }
@@ -201,8 +342,11 @@
     if (!text) { toast('Tell me what you spent first.'); return; }
     toast('Logging…', 10000);
     try {
-      const resp = await api('/api/log-expense', { method: 'POST', body: { text, source, persona: settings().persona, language: settings().language } });
-      render(resp.state);
+      const resp = await api('/api/log-expense', { method: 'POST', body: { text, source, persona: settings().persona, language: settings().language, context: aiContext() } });
+      const d = loadLocal();
+      d.expenses.push(resp.expense);
+      saveLocal(d);
+      refresh();
       showExpense(resp);
       $('toast').classList.add('hidden');
       refreshHealth();
@@ -431,9 +575,11 @@
     document.querySelectorAll('.tag-btn').forEach((b) => b.addEventListener('click', async () => {
       const e = state.lastExpense; if (!e) return;
       try {
-        const st = await api('/api/expenses/' + encodeURIComponent(e.id), { method: 'PATCH', body: { verdict: b.dataset.verdict } });
+        const d = loadLocal();
+        const stored = d.expenses.find((x) => x.id === e.id);
+        if (stored) { stored.verdict = b.dataset.verdict; saveLocal(d); }
         e.verdict = b.dataset.verdict;
-        render(st);
+        refresh();
         $('roastBadge').textContent = VERDICT_LABEL[e.verdict];
         $('roastBadge').className = 'badge ' + e.verdict;
         document.querySelectorAll('.tag-btn').forEach((x) => x.classList.toggle('on', x === b));
@@ -445,7 +591,7 @@
       const li = ev.target.closest('.item'); if (!li) return;
       const e = state.data.expenses.find((x) => x.id === li.dataset.id); if (!e) return;
       if (ev.target.closest('.del-exp')) {
-        try { render(await api('/api/expenses/' + encodeURIComponent(e.id), { method: 'DELETE' })); toast('Expense deleted'); if (state.lastExpense && state.lastExpense.id === e.id) $('roastCard').classList.add('hidden'); } catch (err) { toast(err.message); }
+        try { const d = loadLocal(); d.expenses = d.expenses.filter((x) => x.id !== e.id); saveLocal(d); refresh(); toast('Expense deleted'); if (state.lastExpense && state.lastExpense.id === e.id) $('roastCard').classList.add('hidden'); } catch (err) { toast(err.message); }
       } else if (ev.target.closest('.share-exp')) {
         state.lastExpense = e;
         openShare({ badge: VERDICT_LABEL[e.verdict] || e.verdict, amount: e.amount, title: 'spent on ' + (e.merchant && e.merchant !== 'Unknown' ? e.merchant : e.item || 'something'), quote: e.roastLocal || e.roast, persona: (PERSONA_LABEL[e.persona || settings().persona] || '').replace(/^\S+\s/, '') });
@@ -453,7 +599,7 @@
     });
     $('skipList').addEventListener('click', async (ev) => {
       const li = ev.target.closest('.item'); if (!li || !ev.target.closest('.del-skip')) return;
-      try { render(await api('/api/skips/' + encodeURIComponent(li.dataset.id), { method: 'DELETE' })); } catch (err) { toast(err.message); }
+      const d = loadLocal(); d.skips = d.skips.filter((x) => x.id !== li.dataset.id); saveLocal(d); refresh();
     });
 
     // buy
@@ -465,7 +611,7 @@
       const btn = e.target.querySelector('button[type=submit]');
       btn.disabled = true;
       try {
-        const resp = await api('/api/should-i-buy', { method: 'POST', body: { item, price, reason: $('buyReason').value.trim(), persona: settings().persona, language: settings().language } });
+        const resp = await api('/api/should-i-buy', { method: 'POST', body: { item, price, reason: $('buyReason').value.trim(), persona: settings().persona, language: settings().language, context: aiContext() } });
         showCheck(resp);
         refreshHealth();
       } catch (err) { toast(err.message); } finally { btn.disabled = false; }
@@ -479,8 +625,10 @@
     $('skippedBtn').addEventListener('click', async () => {
       const c = state.lastCheck; if (!c) return;
       try {
-        const r = await api('/api/skips', { method: 'POST', body: { item: c.item, amount: c.price, reason: c.reason } });
-        render(r.state);
+        const d = loadLocal();
+        d.skips.push({ id: uid(), date: istStamp(), item: String(c.item || 'Impulse buy').slice(0, 80), amount: Math.round(Number(c.price) * 100) / 100, reason: String(c.reason || '').slice(0, 200) });
+        saveLocal(d);
+        refresh();
         $('skippedBtn').disabled = true;
         $('skippedBtn').textContent = '🎉 Saved ' + inr(c.price) + '! Added to Money Saved';
         toast('Smart skip! ' + inr(c.price) + ' added to Money Saved 💰');
@@ -489,8 +637,11 @@
     $('boughtBtn').addEventListener('click', async () => {
       const c = state.lastCheck; if (!c) return;
       try {
-        const r = await api('/api/bought-anyway', { method: 'POST', body: { item: c.item, price: c.price, reason: c.reason, persona: settings().persona, language: settings().language } });
-        render(r.state);
+        const r = await api('/api/bought-anyway', { method: 'POST', body: { item: c.item, price: c.price, reason: c.reason, persona: settings().persona, language: settings().language, context: aiContext() } });
+        const d = loadLocal();
+        d.expenses.push(r.expense);
+        saveLocal(d);
+        refresh();
         $('buyResult').classList.add('hidden');
         showExpense({ expense: r.expense, persona: settings().persona, engine: r.engine, engineNote: r.engineNote, localization: r.localization });
       } catch (err) { toast(err.message); }
@@ -499,7 +650,9 @@
     // language
     const onLang = async (lang) => {
       try {
-        render(await api('/api/settings', { method: 'POST', body: { language: lang } }));
+        const d = loadLocal();
+        if (LANGS[lang]) { d.settings.language = lang; saveLocal(d); }
+        refresh();
         // re-translate currently shown roast/check
         const e = state.lastExpense;
         if (e && !$('roastCard').classList.contains('hidden')) {
@@ -533,9 +686,14 @@
     }));
     $('saveSettings').addEventListener('click', async () => {
       try {
-        const body = { monthlyBudget: Number($('budgetInput').value) };
-        if (pendingPersona) body.persona = pendingPersona;
-        render(await api('/api/settings', { method: 'POST', body }));
+        const budget = Number($('budgetInput').value);
+        if (!(budget > 0) || budget > 1e9) { toast('Monthly budget must be a positive number.'); return; }
+        const d = loadLocal();
+        d.settings.monthlyBudget = Math.round(budget * 100) / 100;
+        if (pendingPersona && PERSONAS_OK.includes(pendingPersona)) d.settings.persona = pendingPersona;
+        d.onboarded = true;
+        saveLocal(d);
+        refresh();
         const lang = $('langSelect2').value;
         if (lang !== settings().language) await onLang(lang);
         pendingPersona = null;
@@ -544,14 +702,44 @@
       } catch (err) { toast(err.message); }
     });
 
-    const loadDemo = async () => { render(await api('/api/demo', { method: 'POST', body: {} })); toast('Sample data loaded'); };
-    const clearDemo = async () => { render(await api('/api/demo/clear', { method: 'POST', body: {} })); $('roastCard').classList.add('hidden'); toast('Demo data cleared'); };
+    const loadDemo = async () => {
+      try {
+        const sample = await api('/api/demo');
+        const d = loadLocal();
+        d.expenses = d.expenses.filter((e) => !e.demo).concat(sample.expenses || []);
+        d.skips = d.skips.filter((k) => !k.demo).concat(sample.skips || []);
+        d.demo = true;
+        d.onboarded = true;
+        saveLocal(d);
+        refresh();
+        toast('Sample data loaded');
+      } catch (err) { toast('Could not load sample data: ' + err.message); }
+    };
+    const clearDemo = async () => {
+      const d = loadLocal();
+      d.expenses = d.expenses.filter((e) => !e.demo);
+      d.skips = d.skips.filter((k) => !k.demo);
+      d.demo = false;
+      saveLocal(d);
+      refresh();
+      $('roastCard').classList.add('hidden');
+      toast('Demo data cleared');
+    };
+    $('welcomeDemoBtn').addEventListener('click', loadDemo);
+    $('welcomeStartBtn').addEventListener('click', () => {
+      const d = loadLocal(); d.onboarded = true; saveLocal(d); refresh();
+      $('budgetInput').value = settings().monthlyBudget;
+      $('settingsSheet').classList.remove('hidden');
+    });
     $('loadDemoBtn').addEventListener('click', loadDemo);
     $('clearDemoBtn').addEventListener('click', clearDemo);
     $('clearDemoBtn2').addEventListener('click', clearDemo);
     $('resetAllBtn').addEventListener('click', async () => {
       if (!confirm('Delete all expenses, skips and reset settings?')) return;
-      render(await api('/api/reset', { method: 'POST', body: {} }));
+      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem('pr_seen'); } catch (_) {}
+      memoryStore = null;
+      refresh();
+      $('settingsSheet').classList.add('hidden');
       $('roastCard').classList.add('hidden'); $('buyResult').classList.add('hidden');
       toast('All data deleted');
     });
@@ -582,22 +770,20 @@
   async function init() {
     bind();
     try {
-      const data = await api('/api/state');
-      const langs = data.languages || {};
+      let langs = LANGS;
+      try { state.config = await api('/api/config'); if (state.config && state.config.languages) langs = state.config.languages; } catch (_) {}
       const opts = Object.entries(langs).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('');
       $('langSelect').innerHTML = opts;
       $('langSelect2').innerHTML = opts;
-      // First visit: load sample data so the dashboard is rich straight away.
-      if (!data.expenses.length && !data.skips.length && !localStorage.getItem('pr_seen')) {
-        localStorage.setItem('pr_seen', '1');
-        render(await api('/api/demo', { method: 'POST', body: {} }));
-      } else {
-        render(data);
-      }
+      // First visit starts clean: sample data is only loaded if the visitor asks for it.
+      refresh();
     } catch (e) { toast('Could not load data: ' + e.message); }
     refreshHealth();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.data) refresh(); });
+  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY && state.data) refresh(); });
 
   document.addEventListener('DOMContentLoaded', init);
 })();

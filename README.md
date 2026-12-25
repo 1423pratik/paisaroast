@@ -36,9 +36,11 @@ If Sarvam is unreachable or the key has no credits, the app keeps working with a
 - **Shareable Spend Roast Card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the roast quote and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
 - **Daily dashboard:** safe-to-spend today, daily limit, spent today and this month, left this month, Money Saved, month-used ring, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, recent expenses with delete and share, and smart skips.
 - **Budget settings:** editable monthly budget. The daily safe-to-spend limit is the budget left before today divided by the days left in the month.
-- **Sample data** loads on the first visit so the dashboard is full straight away, with a one-click **Reset / Clear demo data**.
+- **Clean first visit:** new visitors start with an empty dashboard and a welcome banner offering **Set my budget** or **Load sample data**. Sample data is never added unless you ask for it, and **Reset / Clear demo data** removes only the sample entries.
+- **Indian time:** "today", the 7-day chart and monthly budget boundaries always use India Standard Time (Asia/Kolkata), even when the server runs in UTC.
+- **Sarvam credit protection:** every Sarvam call is rate limited per visitor IP and by a global daily cap. When a limit is reached, roasts use the built-in offline engine and voice endpoints reply with a clear message.
 - **PWA:** installable on a phone home screen (manifest, icons, service worker).
-- **Local persistence:** data is stored in `data/store.json` on the server. No sign-up and no third-party database.
+- **Private per-visitor storage:** expenses, skips (Money Saved), monthly budget, savings goal, persona, language and the onboarding flag are kept in each visitor's own browser (`localStorage`). No sign-up, no database, and visitors never see or overwrite each other's data. The server keeps no user data.
 
 ## Tech stack
 
@@ -58,7 +60,6 @@ paisaroast/
 │   ├── manifest.json  # PWA manifest
 │   ├── sw.js          # Service worker (app shell cache)
 │   └── icons/
-├── data/              # store.json is created at runtime (git-ignored)
 ├── .env.example
 └── package.json
 ```
@@ -87,24 +88,22 @@ SARVAM_API_KEY=your_sarvam_api_key_here PORT=4100 npm start
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Server status, configured Sarvam models, call counters |
-| GET | `/api/state` | Settings, summary, expenses, skips |
-| POST | `/api/settings` | Update monthly budget, persona, language |
-| POST | `/api/log-expense` | Log from `text`, `voice` or `sms`; returns the analysed expense and roast |
+| GET | `/api/health` | Server status, configured Sarvam models, call counters, IST time, rate-limit status |
+| GET | `/api/config` | Default settings, supported languages and personas |
+| POST | `/api/log-expense` | Analyse `text`, `voice` or `sms` input using the `context` (this visitor's settings, expenses, skips) sent by the browser; returns the analysed expense and roast for the browser to save |
 | POST | `/api/parse-sms` | Preview SMS parsing |
-| PATCH / DELETE | `/api/expenses/:id` | Change a tag or delete an expense |
-| POST | `/api/should-i-buy` | Pre-spend BUY / SKIP check |
-| POST | `/api/skips` | Record a skipped impulse buy (Money Saved) |
-| POST | `/api/bought-anyway` | Log an item you decided to buy after a check |
+| POST | `/api/should-i-buy` | Pre-spend BUY / SKIP check using the `context` sent by the browser |
+| POST | `/api/bought-anyway` | Analyse an item you decided to buy after a check; the browser saves it |
 | POST | `/api/stt` | Audio upload (`file`) to transcript |
 | POST | `/api/tts` | Text to base64 WAV in the persona voice |
 | POST | `/api/translate` | Translate text into an Indian language |
-| POST | `/api/demo`, `/api/demo/clear` | Load or clear sample data |
-| POST | `/api/reset` | Delete all data |
+| GET / POST | `/api/demo` | Generate sample expenses and skips (dated in IST) for the browser to store |
+
+Editing, tagging, deleting, settings, skips, clearing sample data and deleting all data happen in the browser.
 
 ## Privacy
 
-Your expenses stay on the server that runs the app. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser.
+Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser.
 
 ## License
 

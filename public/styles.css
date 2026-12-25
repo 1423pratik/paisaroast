@@ -40,6 +40,8 @@ h1 span { color: var(--brand2); }
 .pill-select { border: 1px solid var(--line); background: #fff; border-radius: 12px; height: 40px; padding: 0 8px; font: inherit; font-size: 13px; max-width: 120px; }
 
 .banner { background: #fff3d6; border: 1px solid #f5d58a; color: #6b4a00; border-radius: 14px; padding: 10px 12px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.banner.welcome { background: #fff1e8; border-color: #ffc7a8; color: #7a3410; }
+.welcome-actions { white-space: nowrap; }
 .banner.demo { background: #eef4ff; border-color: #c9d9ff; color: #27407a; }
 .link-btn { background: none; border: none; color: var(--brand2); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; padding: 2px 4px; }
 
