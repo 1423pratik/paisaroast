@@ -29,6 +29,16 @@
       </div>
     </header>
 
+    <p class="trust-badge" id="trustBadge">🔒 100% on-device · zero bank login · no SMS permission</p>
+    <div id="iosInstallTip" class="banner install hidden">
+      <span>📲 Install: tap <b>Share</b> → <b>Add to Home Screen</b></span>
+      <button id="iosInstallClose" class="link-btn" type="button" aria-label="Dismiss install tip">✕</button>
+    </div>
+    <div id="installBanner" class="banner install hidden">
+      <span>📲 Add PaisaRoast to your home screen. It opens like an app, in one tap.</span>
+      <button id="installBannerBtn" class="link-btn" type="button">Install App</button>
+    </div>
+
     <div id="engineBanner" class="banner hidden"></div>
     <div id="welcomeBanner" class="banner welcome hidden">
       <span>👋 Welcome! Your data stays private in this browser. Set your monthly budget to start, or look around with sample data.</span>
@@ -79,12 +89,22 @@
         <button class="tab" data-tab="sms">📩 UPI SMS</button>
       </div>
 
+      <div class="quick-log" id="quickLog">
+        <p class="muted tiny quick-label">⚡ Quick log · tap to add instantly</p>
+        <div class="chips">
+          <button type="button" class="chip quick" data-quick="Chai 20 tapri">☕ Chai ₹20</button>
+          <button type="button" class="chip quick" data-quick="Auto 50">🛺 Auto ₹50</button>
+          <button type="button" class="chip quick" data-quick="Coffee 180">☕ Coffee ₹180</button>
+          <button type="button" class="chip quick" data-quick="Swiggy 320 dinner">🍔 Swiggy ₹320</button>
+        </div>
+      </div>
+
       <div class="tab-panel" id="panel-voice">
         <button id="micBtn" class="mic" aria-label="Tap to speak">
           <svg class="mic-icon" viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="#fff" stroke="none"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/></svg>
         </button>
         <p id="micStatus" class="muted center">Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"</p>
-        <p class="muted tiny center">English · Hinglish · हिन्दी · मराठी via Sarvam speech-to-text</p>
+        <p class="muted tiny center">English, Hinglish and 10 Indian languages via Sarvam speech-to-text</p>
         <div class="voice-edit">
           <input id="voiceText" type="text" placeholder="Transcript appears here (you can edit)" />
           <button id="voiceLogBtn" class="btn primary">Log</button>

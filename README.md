@@ -2,62 +2,87 @@
 
 **Track. Get roasted. Save more.**
 
-PaisaRoast is a voice-first Indian expense tracker and spend-roast agent. You log what you spend by speaking, typing, or pasting a UPI/bank SMS. It tags each spend as **Need**, **Want**, or **Offer Trap**, checks it against your daily and monthly budget, and answers back with a funny roast in the voice of a **Strict Indian Parent**, a **Sarcastic Best Friend**, or a **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse buy you skip is added to your **Money Saved** counter.
+PaisaRoast is a mobile-first, voice-first Indian expense tracker and spend-roast app. You log what you spend by speaking, typing, tapping a quick-log chip, pasting a UPI/bank SMS, or sharing that SMS from your messages app. It tags each spend as **Need**, **Want**, or **Offer Trap**, checks it against your daily and monthly budget, and answers back with a funny roast in the voice of a **Strict Indian Parent**, a **Sarcastic Best Friend**, or a **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse buy you skip is added to your **Money Saved** counter.
 
 **Hackathon:** Sarvam AI Year-End Hackathon
 **Track:** Resolution 03: Save More Money
+**Repository:** https://github.com/1423pratik/paisaroast
 
 ## Why
 
-Most people in India pay by UPI many times a day and lose track of small spends. Sales, coupons and late-night food offers quietly eat the monthly budget. PaisaRoast makes tracking take two seconds and makes saving feel like a game: the roast is the hook, and the budget maths underneath is real and useful every day.
+Most people in India pay by UPI many times a day, almost always from their phone, and lose track of small spends. Sales, coupons and late-night food offers quietly eat the monthly budget. Most budgeting apps fail because typing every spend is boring and linking a bank account or reading SMS feels invasive. PaisaRoast makes tracking take two seconds on a phone, needs no bank login and no SMS permission, and makes saving feel like a game: the roast is the hook, and the budget maths underneath is real and useful every day.
 
 ## Sarvam AI products used
 
 | Sarvam product | Model | Used for |
 | --- | --- | --- |
-| Speech-to-Text (Saaras / Saarika family) | `saaras:v4` | Voice expense logging in English, Hinglish, Hindi and Marathi |
-| Chat LLM | `sarvam-105b` | Extracts amount, merchant, category; decides Need / Want / Offer Trap; writes the persona roast and tip; gives BUY / SKIP verdicts |
-| Text-to-Speech (Bulbul) | `bulbul:v3` | Speaks the roast aloud, with a different speaker per persona |
-| Translate (Mayura) | `mayura:v1` | Translates roasts, tips and verdicts into Hindi, Marathi, Tamil, Telugu, Kannada, Bengali and Gujarati, which Bulbul then speaks |
+| Speech-to-Text (Saaras) | `saaras:v4` | Voice expense logging. Detects the spoken language automatically, including English, Hinglish and Indian languages |
+| Chat LLM | `sarvam-105b` | Extracts amount, merchant and category; decides Need / Want / Offer Trap; writes the persona roast and tip; gives BUY / SKIP verdicts |
+| Text-to-Speech (Bulbul) | `bulbul:v3` | Speaks the roast aloud in the selected language, with a different speaker per persona |
+| Translate (Mayura) | `mayura:v1` | Translates roasts, tips and verdicts into the 10 Indian languages below, which Bulbul then speaks |
 
 > Model names follow the current Sarvam API. `sarvam-m`, `bulbul:v2` and `saarika:v2.5` are deprecated on the API, so the app uses their current replacements. Each model can be overridden with the `SARVAM_*_MODEL` environment variables.
 
-If Sarvam is unreachable or the key has no credits, the app keeps working with a built-in offline parser and roast engine, and the device voice for speech. The UI shows which engine produced each roast.
+If Sarvam is unreachable, the key has no credits, or a rate limit is reached, the app keeps working with a built-in offline parser and roast engine, and the device voice for speech. The UI shows which engine produced each roast.
+
+## Languages
+
+Roasts, tips and spoken replies are available in **English + 10 Indian languages**:
+
+| Language | Code | Language | Code |
+| --- | --- | --- | --- |
+| English | `en-IN` | Kannada (ಕನ್ನಡ) | `kn-IN` |
+| Hindi (हिन्दी) | `hi-IN` | Bengali (বাংলা) | `bn-IN` |
+| Marathi (मराठी) | `mr-IN` | Gujarati (ગુજરાતી) | `gu-IN` |
+| Tamil (தமிழ்) | `ta-IN` | Malayalam (മലയാളം) | `ml-IN` |
+| Telugu (తెలుగు) | `te-IN` | Punjabi (ਪੰਜਾਬੀ) | `pa-IN` |
+| | | Odia (ଓଡ଼ିଆ) | `od-IN` |
+
+Pick a language from the selector in the top bar or in Settings. The choice is saved in your browser.
 
 ## Features
 
-- **2-second expense logging**
-  - 🎙️ **Voice:** tap the mic and speak. The browser records with MediaRecorder, `/api/stt` sends the audio to Sarvam speech-to-text (converted to 16 kHz WAV), and the transcript is logged automatically.
-  - 📩 **UPI / bank SMS:** paste any Indian debit SMS. A parser pulls out the amount, merchant (VPA or payee) and category, and ignores credit messages.
-  - ⌨️ **Type:** write naturally, e.g. `Swiggy 420 biryani 50% off coupon` or `1.5k on shoes`.
+### Log a spend in seconds
+- 🎙️ **Voice:** tap the mic and speak. The browser records with MediaRecorder, `/api/stt` sends the audio to Sarvam speech-to-text (converted to 16 kHz WAV), and the transcript is logged automatically.
+- ⌨️ **Type:** write naturally, e.g. `Swiggy 420 biryani 50% off coupon` or `1.5k on shoes`.
+- ⚡ **Quick-log chips:** one tap on **Chai ₹20**, **Auto ₹50**, **Coffee ₹180** or **Swiggy ₹320** logs that everyday spend.
+- 📩 **UPI / bank SMS:** paste any Indian debit SMS. A parser pulls out the amount, merchant (VPA or payee) and category, and ignores credit messages.
+- 📤 **Share a UPI SMS (Web Share Target):** on Android, install PaisaRoast, then share a bank or UPI debit SMS from Messages, GPay or PhonePe and pick **PaisaRoast**. The app opens with the message filled in on the UPI SMS tab (or the Type tab for plain text), so you can check it and tap log. No SMS-read permission is needed. The same works by opening `/?shared_text=<message>`.
+
+### Understand and control spending
 - **Smart categorisation and roasts:** Need / Want / Offer Trap verdict, category, persona roast and a practical saving tip. You can correct the tag with one tap.
 - **"Should I buy this?" guard:** enter an item, price and reason. The app works out what share of your remaining monthly budget the price is and how many days of daily budget it uses, then gives a BUY / SKIP verdict with a roast. **I Skipped It! (+Money Saved)** adds the amount to Money Saved. **I bought it anyway** logs it as an expense.
-- **Regional language toggle:** English, हिन्दी, मराठी, தமிழ், తెలుగు, ಕನ್ನಡ, বাংলা, ગુજરાતી.
-- **Shareable Spend Roast Card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the roast quote and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
 - **Daily dashboard:** safe-to-spend today, daily limit, spent today and this month, left this month, Money Saved, month-used ring, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, recent expenses with delete and share, and smart skips.
 - **Budget settings:** editable monthly budget. The daily safe-to-spend limit is the budget left before today divided by the days left in the month.
+- **Shareable Spend Roast Card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the roast quote and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
+
+### Made for phones
+- **1-tap install (PWA):** installable on a phone home screen (manifest, icons, service worker) and opens full screen like an app. On Android Chrome an **Install App** button appears in the top bar and in a banner. On iPhone and iPad, Safari shows a short tip: **Share → Add to Home Screen**.
+- **Privacy badge:** the top of the app shows **100% on-device · zero bank login · no SMS permission**.
 - **Clean first visit:** new visitors start with an empty dashboard and a welcome banner offering **Set my budget** or **Load sample data**. Sample data is never added unless you ask for it, and **Reset / Clear demo data** removes only the sample entries.
-- **Indian time:** "today", the 7-day chart and monthly budget boundaries always use India Standard Time (Asia/Kolkata), even when the server runs in UTC.
-- **Sarvam credit protection:** every Sarvam call is rate limited per visitor IP and by a global daily cap. When a limit is reached, roasts use the built-in offline engine and voice endpoints reply with a clear message.
-- **PWA:** installable on a phone home screen (manifest, icons, service worker).
+
+### Private and safe to run publicly
 - **Private per-visitor storage:** expenses, skips (Money Saved), monthly budget, savings goal, persona, language and the onboarding flag are kept in each visitor's own browser (`localStorage`). No sign-up, no database, and visitors never see or overwrite each other's data. The server keeps no user data.
+- **Indian time:** "today", the 7-day chart and monthly budget boundaries always use India Standard Time (Asia/Kolkata), even when the server runs in UTC.
+- **Sarvam credit protection:** every Sarvam call is rate limited per visitor IP (default 15 calls per hour) and by a global daily cap (default 150 calls per IST day). When a limit is reached, roasts and translations use the built-in offline engine and voice endpoints reply with a clear message.
 
 ## Tech stack
 
 - Node.js 18+ and Express
 - Vanilla HTML, CSS and JavaScript (mobile-first, no build step)
+- Browser `localStorage` for each visitor's data
 - Sarvam AI REST APIs
 
 ## Project structure
 
 ```
 paisaroast/
-├── server.js          # Express API + Sarvam integrations + offline fallback engine
+├── server.js          # Express API + Sarvam integrations + offline fallback engine + rate limiting
 ├── public/
 │   ├── index.html     # Mobile-first UI
-│   ├── app.js         # UI logic, recorder, canvas share card
+│   ├── app.js         # UI logic, localStorage store, recorder, install prompt, share target, canvas share card
 │   ├── styles.css
-│   ├── manifest.json  # PWA manifest
+│   ├── manifest.json  # PWA manifest with Web Share Target
 │   ├── sw.js          # Service worker (app shell cache)
 │   └── icons/
 ├── .env.example
@@ -74,7 +99,7 @@ cp .env.example .env        # then put your Sarvam API key in .env
 npm start
 ```
 
-Open http://127.0.0.1:4100 on your computer, or open the same address with your computer's LAN IP on your phone. Microphone access in the browser needs `localhost` or HTTPS.
+Open http://127.0.0.1:4100 on your computer, or open the same address with your computer's LAN IP on your phone. Microphone access, home-screen install and the share target need `localhost` or HTTPS.
 
 Get a Sarvam API key from https://dashboard.sarvam.ai (Key Management). You can also pass it as an environment variable instead of using `.env`:
 
@@ -82,7 +107,45 @@ Get a Sarvam API key from https://dashboard.sarvam.ai (Key Management). You can 
 SARVAM_API_KEY=your_sarvam_api_key_here PORT=4100 npm start
 ```
 
+To run without spending any Sarvam credits, start with an empty key. The app then uses the offline engine:
+
+```bash
+SARVAM_API_KEY="" PORT=4100 npm start
+```
+
 `ffmpeg` is optional. When it is installed, browser recordings are converted to 16 kHz WAV before they go to speech-to-text.
+
+## Deploy on Render
+
+1. Push this repository to GitHub (already at https://github.com/1423pratik/paisaroast).
+2. In the [Render dashboard](https://dashboard.render.com), choose **New → Web Service** and connect the `1423pratik/paisaroast` repository.
+3. Use these settings:
+   - **Runtime:** Node
+   - **Build command:** `npm install`
+   - **Start command:** `npm start`
+   - **Instance type:** Free
+4. Add environment variables:
+   | Name | Value |
+   | --- | --- |
+   | `SARVAM_API_KEY` | your Sarvam API key |
+   | `RATE_LIMIT_PER_IP_HOURLY` | `15` (optional) |
+   | `RATE_LIMIT_GLOBAL_DAILY` | `150` (optional) |
+
+   Do not set `PORT`; Render provides it and the server reads it automatically.
+5. Click **Create Web Service**. Render builds the app and gives it an HTTPS address such as `https://paisaroast.onrender.com`. HTTPS is required for the microphone, home-screen install and UPI share target.
+6. Open the link on an Android phone in Chrome and tap **Install App**. After installing, PaisaRoast appears in the Android share sheet for shared text.
+
+On the free instance the server sleeps after inactivity, so the first visit after a while can take a few seconds to load. Visitor data is not affected, because it lives in each phone's browser.
+
+## Environment variables
+
+| Name | Default | Purpose |
+| --- | --- | --- |
+| `SARVAM_API_KEY` | none | Sarvam API key. If empty, the app runs on the offline engine |
+| `PORT` | `4100` | HTTP port |
+| `RATE_LIMIT_PER_IP_HOURLY` | `15` | Sarvam calls allowed per visitor IP per hour (`0` disables live Sarvam calls) |
+| `RATE_LIMIT_GLOBAL_DAILY` | `150` | Sarvam calls allowed in total per IST day (`0` disables live Sarvam calls) |
+| `SARVAM_LLM_MODEL`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TRANSLATE_MODEL` | see table above | Optional model overrides |
 
 ## API
 
@@ -103,7 +166,7 @@ Editing, tagging, deleting, settings, skips, clearing sample data and deleting a
 
 ## Privacy
 
-Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser.
+Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser. PaisaRoast never asks for bank login, SMS access or contacts. The microphone is used only while you tap to speak.
 
 ## License
 

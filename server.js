@@ -52,6 +52,9 @@ const LANGUAGES = {
   'kn-IN': 'ಕನ್ನಡ',
   'bn-IN': 'বাংলা',
   'gu-IN': 'ગુજરાતી',
+  'ml-IN': 'മലയാളം',
+  'pa-IN': 'ਪੰਜਾਬੀ',
+  'od-IN': 'ଓଡ଼ିଆ',
 };
 
 const PERSONAS = {
@@ -857,6 +860,7 @@ app.get('/api/health', (req, res) => {
     timeIST: localStamp(),
     timeZone: APP_TZ,
     storage: 'browser-localStorage',
+    languages: LANGUAGES,
     sarvam: { configured: !!apiKey(), models: MODELS, calls: sarvamStatus.calls, lastError: sarvamStatus.lastError },
     rateLimit: rateLimitStatus(clientIp(req)),
   });

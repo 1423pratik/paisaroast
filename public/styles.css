@@ -170,3 +170,11 @@ hr { border: none; border-top: 1px solid var(--line); width: 100%; margin: 4px 0
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--dark); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13.5px; z-index: 80; max-width: 90vw; box-shadow: var(--shadow); }
 @media (min-width: 520px) { .app { padding-top: 24px; } }
+
+.trust-badge { margin: -6px 0 0; text-align: center; font-size: 12px; font-weight: 600; color: #3f6b55; background: #eaf7f0; border: 1px solid #c6e8d6; border-radius: 999px; padding: 6px 10px; }
+.banner.install { background: #fff; border-color: #ffc7a8; color: #5a2a12; }
+.quick-log { margin: -4px 0 14px; }
+.quick-label { margin: 0 0 6px; font-weight: 700; }
+.chip.quick { background: #fff7f0; border-color: #ffd2b8; color: #7a3410; font-weight: 700; padding: 8px 12px; }
+.chip.quick:active { transform: scale(.97); }
+.chip:disabled { opacity: .55; cursor: progress; }

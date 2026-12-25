@@ -10,7 +10,7 @@
   // persona, language, onboarding flag) lives only in their own browser.
   const STORE_KEY = 'paisaroast.v1';
   const PERSONAS_OK = ['parent', 'friend', 'coach'];
-  const LANGS = { 'en-IN': 'English', 'hi-IN': 'हिन्दी', 'mr-IN': 'मराठी', 'ta-IN': 'தமிழ்', 'te-IN': 'తెలుగు', 'kn-IN': 'ಕನ್ನಡ', 'bn-IN': 'বাংলা', 'gu-IN': 'ગુજરાતી' };
+  const LANGS = { 'en-IN': 'English', 'hi-IN': 'हिन्दी', 'mr-IN': 'मराठी', 'ta-IN': 'தமிழ்', 'te-IN': 'తెలుగు', 'kn-IN': 'ಕನ್ನಡ', 'bn-IN': 'বাংলা', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
   const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 0 };
 
   function emptyLocal() {
@@ -151,7 +151,7 @@
     'Bills & Recharge': '📱', Health: '💊', Travel: '✈️', Education: '📚', 'Rent & EMI': '🏠', Other: '💸',
   };
   const VERDICT_LABEL = { NEED: 'NEED', WANT: 'WANT', OFFER_TRAP: 'OFFER TRAP' };
-  const LANG_TTS = { 'en-IN': 'en-IN', 'hi-IN': 'hi-IN', 'mr-IN': 'mr-IN', 'ta-IN': 'ta-IN', 'te-IN': 'te-IN', 'kn-IN': 'kn-IN', 'bn-IN': 'bn-IN', 'gu-IN': 'gu-IN' };
+  const LANG_TTS = { 'en-IN': 'en-IN', 'hi-IN': 'hi-IN', 'mr-IN': 'mr-IN', 'ta-IN': 'ta-IN', 'te-IN': 'te-IN', 'kn-IN': 'kn-IN', 'bn-IN': 'bn-IN', 'gu-IN': 'gu-IN', 'ml-IN': 'ml-IN', 'pa-IN': 'pa-IN', 'od-IN': 'or-IN' };
 
   const inr = (n) => (Number(n) < 0 ? '-₹' : '₹') + Math.abs(Math.round(Number(n) || 0)).toLocaleString('en-IN');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -529,11 +529,91 @@
     return new Promise((resolve) => $('shareCanvas').toBlob(resolve, 'image/png'));
   }
 
+
+  // ------------------------------------------------------------------ mobile install
+  // Android / desktop Chrome fires beforeinstallprompt; we show our own Install App button.
+  // iPhone / iPad Safari has no install prompt, so it gets a one-line Add to Home Screen tip.
+  let deferredInstall = null;
+  const INSTALL_TIP_KEY = 'paisaroast.installTipDismissed';
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+  function isIOS() {
+    const ua = navigator.userAgent || '';
+    return /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  }
+  function tipDismissed() { try { return localStorage.getItem(INSTALL_TIP_KEY) === '1'; } catch (_) { return false; } }
+  function showInstallUI(on) {
+    $('installBanner').classList.toggle('hidden', !on);
+  }
+  async function promptInstall() {
+    if (!deferredInstall) return;
+    const ev = deferredInstall;
+    deferredInstall = null;
+    showInstallUI(false);
+    try { ev.prompt(); await ev.userChoice; } catch (_) {}
+  }
+  function setupInstall() {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstall = e;
+      if (!isStandalone()) showInstallUI(true);
+    });
+    window.addEventListener('appinstalled', () => { deferredInstall = null; showInstallUI(false); $('iosInstallTip').classList.add('hidden'); });
+    $('installBannerBtn').addEventListener('click', promptInstall);
+    $('iosInstallClose').addEventListener('click', () => {
+      $('iosInstallTip').classList.add('hidden');
+      try { localStorage.setItem(INSTALL_TIP_KEY, '1'); } catch (_) {}
+    });
+    if (isIOS() && !isStandalone() && !tipDismissed()) $('iosInstallTip').classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------ shared UPI SMS (Web Share Target)
+  function selectTab(name) {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+    ['voice', 'text', 'sms'].forEach((k) => $('panel-' + k).classList.toggle('hidden', k !== name));
+  }
+  function looksLikeSms(text) {
+    return /\b(debited|credited|spent|withdrawn|txn|upi|vpa|a\/c|acct|account|imps|neft|card|paid to|sent)\b/i.test(text) || /@[a-z]{2,}/i.test(text);
+  }
+  // Reads ?shared_text= / ?shared_title= / ?shared_url= (or ?text= / ?title=) and pre-fills the matching input.
+  // Nothing is logged until the user checks it and taps log.
+  function handleSharedText() {
+    const q = new URLSearchParams(location.search);
+    const parts = [q.get('shared_title') || q.get('title'), q.get('shared_text') || q.get('text'), q.get('shared_url') || q.get('url')]
+      .map((s) => (s || '').trim()).filter(Boolean);
+    const shared = [...new Set(parts)].join(' ').replace(/\s+/g, ' ').trim().slice(0, 1000);
+    if (!shared) return false;
+    ['shared_title', 'shared_text', 'shared_url', 'title', 'text', 'url'].forEach((k) => q.delete(k));
+    const rest = q.toString();
+    try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (_) {}
+    if (looksLikeSms(shared)) {
+      selectTab('sms');
+      $('smsInput').value = shared;
+      $('smsInput').dispatchEvent(new Event('input'));
+      $('smsInput').focus();
+    } else {
+      selectTab('text');
+      $('textInput').value = shared;
+      $('textInput').focus();
+    }
+    toast('Shared message added. Check it and tap log.', 3500);
+    const card = $('quickLog').closest('.card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  }
+
   // ------------------------------------------------------------------ events
   function bind() {
-    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
-      ['voice', 'text', 'sms'].forEach((k) => $('panel-' + k).classList.toggle('hidden', k !== t.dataset.tab));
+    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.tab)));
+
+    // Quick log: one tap logs a common everyday spend.
+    let quickBusy = false;
+    document.querySelectorAll('.chip[data-quick]').forEach((c) => c.addEventListener('click', async () => {
+      if (quickBusy) return;
+      quickBusy = true;
+      c.disabled = true;
+      try { await logExpense(c.dataset.quick, 'text'); } finally { quickBusy = false; c.disabled = false; }
     }));
 
     $('micBtn').addEventListener('click', () => {
@@ -769,6 +849,7 @@
 
   async function init() {
     bind();
+    setupInstall();
     try {
       let langs = LANGS;
       try { state.config = await api('/api/config'); if (state.config && state.config.languages) langs = state.config.languages; } catch (_) {}
@@ -777,6 +858,7 @@
       $('langSelect2').innerHTML = opts;
       // First visit starts clean: sample data is only loaded if the visitor asks for it.
       refresh();
+      handleSharedText();
     } catch (e) { toast('Could not load data: ' + e.message); }
     refreshHealth();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
