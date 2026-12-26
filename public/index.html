@@ -77,6 +77,40 @@
       </div>
     </section>
 
+    <nav class="habit-nav" aria-label="Money habits">
+      <a href="#habitsCard">Budget &amp; goals</a>
+      <a href="#coolingCard">Cooling-off</a>
+      <a href="#recurringCard">Recurring</a>
+      <a href="#nudgesCard">Nudges</a>
+      <a href="#privacyCard">Privacy</a>
+    </nav>
+
+    <section class="card" id="habitsCard">
+      <div class="section-head">
+        <h2>🌱 Money habits</h2>
+        <button type="button" id="editHabitsBtn" class="link-btn" aria-expanded="false" aria-controls="habitsForm">Edit budget &amp; goal</button>
+      </div>
+      <form id="habitsForm" class="stack habit-form hidden">
+        <label class="field">Monthly budget (₹)<input id="habitBudget" type="number" inputmode="decimal" min="0.01" max="1000000000" step="0.01" required /></label>
+        <label class="field">Savings goal name<input id="habitGoalName" type="text" maxlength="60" placeholder="e.g. Emergency Fund" required /></label>
+        <label class="field">Savings target (₹)<input id="habitGoalTarget" type="number" inputmode="decimal" min="0.01" max="1000000000" step="0.01" placeholder="e.g. 25000" required /></label>
+        <div class="actions"><button type="button" id="cancelHabitsBtn" class="btn ghost">Cancel</button><button type="submit" class="btn primary">Save budget &amp; goal</button></div>
+      </form>
+      <div class="habit-metrics">
+        <div class="habit-metric"><span class="muted small">Daily Safe-to-Spend</span><b id="habitDaily">₹0</b><span id="habitDays" class="muted tiny"></span></div>
+        <div class="habit-metric green"><span class="muted small">Total money saved</span><b id="habitSaved">₹0</b><span id="habitStreak" class="muted tiny">🔥 0-day saving streak</span></div>
+      </div>
+      <div class="progress-label"><span>Monthly budget</span><b id="habitBudgetText"></b></div>
+      <div class="habit-progress" id="habitBudgetProgress" role="progressbar" aria-label="Monthly budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="habitBudgetFill"></div></div>
+      <div class="progress-label"><span id="habitGoalTitle">🎯 Emergency Fund</span><b id="habitGoalText"></b></div>
+      <div class="habit-progress green" id="habitGoalProgress" role="progressbar" aria-label="Savings goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="habitGoalFill"></div></div>
+      <p class="muted tiny habit-note">Goal progress counts purchases you avoided. Transfer the money yourself to turn it into actual savings.</p>
+      <details class="habit-details" open>
+        <summary>Spending by category this month</summary>
+        <div id="habitCategories" class="cats"></div>
+      </details>
+    </section>
+
     <!-- Logger -->
     <section class="card">
       <div class="section-head">
@@ -135,6 +169,7 @@
           <button class="btn primary" type="submit">Parse &amp; log</button>
         </form>
       </div>
+      <label class="check-field log-recurring"><input id="logRecurring" type="checkbox" /><span><b>Monthly Recurring</b><small class="muted">Subscription, bill or autopay that repeats every month</small></span></label>
     </section>
 
     <!-- Roast result -->
@@ -186,11 +221,36 @@
           <button id="shareBuyBtn" class="btn accent">📤 Share card</button>
         </div>
         <div class="actions">
-          <button id="skippedBtn" class="btn success">✅ I Skipped It! (+Money Saved)</button>
+          <button id="skippedBtn" class="btn success">Skipped it — Add to Saved 🎉</button>
+          <button id="coolOffBtn" class="btn accent">Cool Off for 24h ⏳</button>
+        </div>
+        <div class="actions">
           <button id="boughtBtn" class="btn ghost">I bought it anyway</button>
         </div>
         <p id="buyEngine" class="muted tiny"></p>
       </div>
+    </section>
+
+    <section class="card" id="coolingCard">
+      <div class="section-head"><h2>⏳ 24-Hour Cooling-Off Vault</h2><span id="coolingCount" class="muted tiny"></span></div>
+      <p class="muted small habit-note">Pause before buying. Come back after 24 hours and decide with a clear head.</p>
+      <ul id="coolingList" class="habit-list"></ul>
+    </section>
+
+    <section class="card" id="recurringCard">
+      <div class="section-head"><h2>🔁 Recurring Leaks</h2><span id="recurringCount" class="muted tiny"></span></div>
+      <div class="habit-metrics">
+        <div class="habit-metric"><span class="muted small">Fixed Monthly Burn</span><b id="recurringMonthly">₹0/mo</b></div>
+        <div class="habit-metric"><span class="muted small">Annualized Cost</span><b id="recurringAnnual">₹0/yr</b></div>
+      </div>
+      <ul id="recurringList" class="habit-list"></ul>
+      <p class="muted tiny habit-note">Mark an expense as Monthly Recurring to track it here. Stopping tracking does not cancel the actual subscription or delete the expense.</p>
+    </section>
+
+    <section class="card" id="nudgesCard">
+      <div class="section-head"><h2>💡 Habit nudges</h2><span class="muted tiny">Private · on this device</span></div>
+      <ul id="nudgeList" class="nudge-list"></ul>
+      <p class="muted tiny habit-disclaimer">General habit guidance based on your local logs — verify before making financial decisions.</p>
     </section>
 
     <!-- Breakdown -->
@@ -212,9 +272,20 @@
     <section class="card">
       <div class="section-head"><h2>Recent expenses</h2><span id="expCount" class="muted tiny"></span></div>
       <ul id="expenseList" class="list"></ul>
+      <button type="button" id="showAllExpenses" class="btn ghost hidden full-width">Show all expenses</button>
       <div id="skipsBlock" class="hidden">
         <h3 class="sub">✅ Smart skips</h3>
         <ul id="skipList" class="list"></ul>
+      </div>
+    </section>
+
+    <section class="card" id="privacyCard">
+      <div class="section-head"><h2>🔒 Privacy &amp; Data</h2></div>
+      <p class="muted small habit-note">Download your expenses as a spreadsheet or save a full backup of your budget, savings, cooling-off items and settings. Exports contain your personal financial records, so keep them safe.</p>
+      <div class="privacy-actions">
+        <button type="button" id="exportCsvBtn" class="btn ghost">⬇️ Export CSV</button>
+        <button type="button" id="exportJsonBtn" class="btn ghost">⬇️ Export JSON</button>
+        <button type="button" id="wipeDataBtn" class="btn danger">🗑️ Wipe All Local Data</button>
       </div>
     </section>
 
@@ -236,6 +307,8 @@
           <button class="persona-opt" data-persona="coach"><span>🧘</span><b>Calm Financial Coach</b><small>"Wants are fine, just make them deliberate."</small></button>
         </div>
       </div>
+      <label class="field">Savings goal name<input id="settingsGoalName" type="text" maxlength="60" placeholder="e.g. Emergency Fund" /></label>
+      <label class="field">Savings target (₹)<input id="settingsGoalTarget" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" /></label>
       <label class="field">Roast language<select id="langSelect2"></select></label>
       <button id="saveSettings" class="btn primary">Save</button>
       <hr />
@@ -245,6 +318,19 @@
         <button id="resetAllBtn" class="btn danger">🗑️ Delete all my data</button>
       </div>
       <p id="healthInfo" class="muted tiny"></p>
+    </div>
+  </div>
+
+  <div id="editExpenseModal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="editExpenseTitle">
+    <div class="sheet-body">
+      <div class="section-head"><h2 id="editExpenseTitle">Edit expense</h2><button type="button" id="closeEditExpense" class="icon-btn" aria-label="Close edit expense">✕</button></div>
+      <form id="editExpenseForm" class="stack">
+        <label class="field">Item<input id="editExpenseItem" type="text" maxlength="120" required /></label>
+        <label class="field">Amount (₹)<input id="editExpenseAmount" type="number" inputmode="decimal" min="0.01" max="1000000000" step="0.01" required /></label>
+        <label class="field">Category<select id="editExpenseCategory" required></select></label>
+        <label class="check-field"><input id="editExpenseRecurring" type="checkbox" /><span><b>Monthly Recurring</b></span></label>
+        <div class="actions"><button type="button" id="cancelEditExpense" class="btn ghost">Cancel</button><button type="submit" class="btn primary">Save changes</button></div>
+      </form>
     </div>
   </div>
 

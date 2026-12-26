@@ -40,6 +40,18 @@ Roasts, tips and spoken replies are available in **English + 10 Indian languages
 
 Pick a language from the selector in the top bar or in Settings. The choice is saved in your browser.
 
+## Money Habit Engine
+
+PaisaRoast turns the roast into a daily saving habit. These features run in the browser and do not need additional Sarvam API calls.
+
+- **Budget and savings goal:** set a monthly budget (default ₹15,000) and a named savings goal, such as an Emergency Fund of ₹25,000. **Daily Safe-to-Spend** divides the remaining monthly budget by the days left in the month, including today (IST). Progress bars show budget usage and progress toward the goal, alongside spending by category.
+- **Skipped It — Saved:** after a "Should I buy this?" check, mark the purchase as skipped to add it to Money Saved and build a saving streak based on consecutive days with a skipped purchase.
+- **24-Hour Cooling-Off Vault:** park an impulse purchase with a countdown. When you decide, mark it as **Dropped it (Saved!)** to add it to your savings, **Bought it** to log an expense, or **Remove** to discard it.
+- **Recurring Silent Leaks:** mark subscriptions, bills and autopays as **Monthly Recurring** when logging or editing an expense. See the fixed monthly burn and annualized cost, and stop tracking payments you no longer want to monitor.
+- **Smart Habit Nudges:** deterministic, on-device suggestions based on your expenses, savings and cooling-off items, including top weekly spending categories, non-essential spending after 9 PM IST, recurring costs and saving streaks. These are general habit suggestions to verify before making financial decisions.
+- **Edit and delete expenses:** correct an expense's item, amount, category or recurring status, or delete it. Totals and charts update immediately.
+- **DPDP-ready data controls:** export expenses to CSV, download a full JSON backup, or wipe all local data after confirming. Existing saved expenses and skips from earlier versions are preserved.
+
 ## Features
 
 ### Log a spend in seconds
@@ -51,8 +63,8 @@ Pick a language from the selector in the top bar or in Settings. The choice is s
 
 ### Understand and control spending
 - **Smart categorisation and roasts:** Need / Want / Offer Trap verdict, category, persona roast and a practical saving tip. You can correct the tag with one tap.
-- **"Should I buy this?" guard:** enter an item, price and reason. The app works out what share of your remaining monthly budget the price is and how many days of daily budget it uses, then gives a BUY / SKIP verdict with a roast. **I Skipped It! (+Money Saved)** adds the amount to Money Saved. **I bought it anyway** logs it as an expense.
-- **Daily dashboard:** safe-to-spend today, daily limit, spent today and this month, left this month, Money Saved, month-used ring, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, recent expenses with delete and share, and smart skips.
+- **"Should I buy this?" guard:** enter an item, price and reason. The app works out what share of your remaining monthly budget the price is and how many days of daily budget it uses, then gives a BUY / SKIP verdict with a roast. **Skipped it — Add to Saved 🎉** adds the amount to Money Saved. **Cool Off for 24h ⏳** parks it in the Cooling-Off Vault. **I bought it anyway** logs it as an expense.
+- **Daily dashboard:** safe-to-spend today, daily limit, spent today and this month, left this month, Money Saved, month-used ring, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, recent expenses with edit, delete and share, and smart skips.
 - **Budget settings:** editable monthly budget. The daily safe-to-spend limit is the budget left before today divided by the days left in the month.
 - **Shareable Spend Roast Card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the roast quote and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
 
@@ -167,6 +179,8 @@ Editing, tagging, deleting, settings, skips, clearing sample data and deleting a
 ## Privacy
 
 Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser. PaisaRoast never asks for bank login, SMS access or contacts. The microphone is used only while you tap to speak.
+
+The **Privacy & Data** section supports access and erasure controls in line with India's Digital Personal Data Protection (DPDP) Act: **Export CSV** downloads all logged expenses, **Export JSON** downloads a complete backup (settings, expenses, savings and cooling-off items), and **Wipe All Local Data** asks for confirmation before clearing this browser's local storage. These controls help users manage their data; they are not a certification of legal compliance.
 
 ## License
 

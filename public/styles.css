@@ -178,3 +178,71 @@ hr { border: none; border-top: 1px solid var(--line); width: 100%; margin: 4px 0
 .chip.quick { background: #fff7f0; border-color: #ffd2b8; color: #7a3410; font-weight: 700; padding: 8px 12px; }
 .chip.quick:active { transform: scale(.97); }
 .chip:disabled { opacity: .55; cursor: progress; }
+
+/* Money habits */
+.habit-nav { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
+.habit-nav a { flex: none; text-decoration: none; color: #5c4032; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; font-size: 12px; font-weight: 700; }
+.habit-nav a:hover { border-color: var(--brand); }
+.card[id] { scroll-margin-top: 12px; }
+.habit-form { padding: 12px; background: #fffaf6; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px; }
+.habit-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.habit-metric { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 11px; border-radius: 14px; background: #fff7f0; overflow-wrap: anywhere; }
+.habit-metric b { font-size: 23px; font-weight: 800; letter-spacing: -.4px; }
+.habit-metric.green { background: #eaf7f0; }
+.habit-metric.green b { color: var(--saved); }
+.progress-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 13px; }
+.progress-label span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.progress-label b { flex: none; }
+.habit-progress { height: 9px; background: #f1e7e0; border-radius: 99px; overflow: hidden; }
+.habit-progress > div { height: 100%; width: 0; background: var(--brand); border-radius: 99px; transition: width .2s; }
+.habit-progress.green > div { background: var(--saved); }
+.habit-progress.over > div { background: var(--trap); }
+.habit-note { margin: 8px 0 0; line-height: 1.45; }
+.habit-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.habit-details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #4d3d34; }
+.habit-details[open] summary { margin-bottom: 10px; }
+#habitCategories .cat { grid-template-columns: 100px minmax(30px, 1fr) auto; }
+#habitCategories .cat span { overflow-wrap: anywhere; }
+.check-field { display: flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; }
+.check-field input[type=checkbox] { width: 19px; height: 19px; flex: none; margin: 0; accent-color: var(--brand); }
+.check-field > span { display: flex; flex-direction: column; gap: 2px; }
+.log-recurring { margin-top: 14px; padding: 11px 12px; background: #fff7f0; border: 1px solid var(--line); border-radius: 14px; }
+.habit-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.habit-item { padding: 11px 0; border-top: 1px solid var(--line); }
+.habit-item:last-child { padding-bottom: 0; }
+.habit-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.habit-item-head > div { min-width: 0; overflow-wrap: anywhere; }
+.habit-item-head > b { flex: none; font-size: 14px; }
+.habit-item .t { font-size: 14px; font-weight: 700; }
+.habit-item .m { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.habit-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.countdown { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 99px; background: #fff3d6; color: #6b4a00; font-size: 11.5px; font-weight: 700; }
+.countdown.ready { background: #eaf7f0; color: var(--saved); }
+.small-btn { border: 1px solid var(--line); background: #fffdfa; color: #4d3d34; border-radius: 9px; padding: 5px 9px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.small-btn:hover { border-color: var(--brand); }
+.small-btn.good { background: #eaf7f0; border-color: #c6e8d6; color: var(--saved); }
+.small-btn.danger { color: #b3261e; }
+#expenseList .item { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 6px 10px; }
+#expenseList .emoji { width: 36px; height: 36px; }
+.expense-info { min-width: 0; overflow-wrap: anywhere; }
+.expense-actions { grid-column: 2 / -1; display: flex; gap: 6px; }
+.recurring-badge { color: #a33a0c; font-weight: 700; }
+.nudge-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nudge-list li { display: grid; grid-template-columns: 24px 1fr; gap: 6px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.nudge-list p { margin: 0; }
+.habit-disclaimer { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.45; }
+.privacy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.privacy-actions .danger { grid-column: 1 / -1; }
+.full-width { width: 100%; margin-top: 10px; }
+#buyResult .actions { flex-wrap: wrap; }
+#buyResult .actions .btn { flex: 1 1 auto; }
+.btn:disabled { cursor: default; }
+@media (max-width: 350px) {
+  .habit-metric { padding: 9px; }
+  .habit-metric b { font-size: 20px; }
+  .progress-label { flex-wrap: wrap; }
+}
+#habitCategories .cat { grid-template-columns: minmax(0, 1.25fr) minmax(36px, 1fr) auto; gap: 6px; }
+#habitCategories .cat span { overflow-wrap: normal; word-break: normal; }
+#coolingCard .section-head { align-items: flex-start; }
+#coolingCard #coolingCount { white-space: nowrap; padding-top: 3px; }

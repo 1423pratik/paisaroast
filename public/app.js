@@ -11,10 +11,17 @@
   const STORE_KEY = 'paisaroast.v1';
   const PERSONAS_OK = ['parent', 'friend', 'coach'];
   const LANGS = { 'en-IN': 'English', 'hi-IN': 'हिन्दी', 'mr-IN': 'मराठी', 'ta-IN': 'தமிழ்', 'te-IN': 'తెలుగు', 'kn-IN': 'ಕನ್ನಡ', 'bn-IN': 'বাংলা', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
-  const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 0 };
+  const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 25000, savingsGoalName: 'Emergency Fund' };
 
   function emptyLocal() {
-    return { version: 1, settings: { ...DEFAULT_SETTINGS }, expenses: [], skips: [], demo: false, onboarded: false };
+    const d = { version: 1, settings: { ...DEFAULT_SETTINGS }, expenses: [], savedItems: [], coolingOff: [], demo: false, onboarded: false };
+    // Keep the previous skips field as an alias for existing data and views.
+    Object.defineProperty(d, 'skips', {
+      enumerable: true,
+      get() { return this.savedItems; },
+      set(value) { this.savedItems = value; }
+    });
+    return d;
   }
   function normalizeLocal(raw) {
     const d = emptyLocal();
@@ -25,8 +32,11 @@
     if (LANGS[st.language]) d.settings.language = st.language;
     if (typeof st.name === 'string') d.settings.name = st.name.slice(0, 40);
     if (Number(st.savingsGoal) > 0) d.settings.savingsGoal = Math.round(Number(st.savingsGoal) * 100) / 100;
+    if (typeof st.savingsGoalName === 'string' && st.savingsGoalName.trim()) d.settings.savingsGoalName = st.savingsGoalName.trim().slice(0, 60);
     if (Array.isArray(raw.expenses)) d.expenses = raw.expenses.filter((e) => e && typeof e === 'object' && e.id && Number(e.amount) > 0);
-    if (Array.isArray(raw.skips)) d.skips = raw.skips.filter((k) => k && typeof k === 'object' && k.id && Number(k.amount) > 0);
+    const saved = Array.isArray(raw.savedItems) ? raw.savedItems : raw.skips;
+    if (Array.isArray(saved)) d.savedItems = saved.filter((k) => k && typeof k === 'object' && k.id && Number(k.amount) > 0);
+    if (Array.isArray(raw.coolingOff)) d.coolingOff = raw.coolingOff.filter((k) => k && typeof k === 'object' && k.id && Number(k.amount) > 0 && Number.isFinite(Number(k.readyAt)));
     d.demo = !!raw.demo;
     d.onboarded = !!raw.onboarded;
     return d;
@@ -127,7 +137,7 @@
     return {
       settings: d.settings,
       summary: computeSummary(d),
-      expenses: [...d.expenses].sort(byDateDesc).slice(0, 60),
+      expenses: showAllExpenses ? [...d.expenses].sort(byDateDesc) : [...d.expenses].sort(byDateDesc).slice(0, 60),
       skips: [...d.skips].sort(byDateDesc).slice(0, 20),
       demo: d.demo,
       onboarded: d.onboarded,
@@ -226,10 +236,11 @@
       const when = formatWhen(e.date);
       const src = e.source === 'voice' ? '🎙️' : e.source === 'sms' ? '📩' : '⌨️';
       return '<li class="item" data-id="' + esc(e.id) + '"><div class="emoji">' + (CAT_EMOJI[e.category] || '💸') + '</div>' +
-        '<div><div class="t">' + esc(e.merchant && e.merchant !== 'Unknown' ? e.merchant : (e.item || 'Expense')) + '</div>' +
-        '<div class="m"><span class="mini-badge ' + esc(e.verdict) + '" style="background:var(--' + (e.verdict === 'NEED' ? 'need' : e.verdict === 'WANT' ? 'want' : 'trap') + ')">' + esc(VERDICT_LABEL[e.verdict] || e.verdict) + '</span>' + src + ' ' + esc(when) + (e.demo ? ' · sample' : '') + '</div></div>' +
+        '<div class="expense-info"><div class="t">' + esc(expenseName(e)) + '</div>' +
+        '<div class="m"><span class="mini-badge ' + esc(e.verdict) + '" style="background:var(--' + (e.verdict === 'NEED' ? 'need' : e.verdict === 'WANT' ? 'want' : 'trap') + ')">' + esc(VERDICT_LABEL[e.verdict] || e.verdict) + '</span>' + src + ' ' + esc(when) + (e.demo ? ' · sample' : '') + '</div>' +
+        '<div class="m">' + esc(e.category || 'Other') + (e.recurring ? '<span class="recurring-badge">🔁 Monthly Recurring</span>' : '') + '</div></div>' +
         '<div class="amt">' + inr(e.amount) + '</div>' +
-        '<div style="display:flex;gap:2px"><button class="del share-exp" title="Share roast card">📤</button><button class="del del-exp" title="Delete">🗑️</button></div></li>';
+        '<div class="expense-actions"><button type="button" class="small-btn edit-exp" aria-label="Edit ' + esc(expenseName(e)) + '">Edit</button><button type="button" class="small-btn danger del-exp" title="Delete" aria-label="Delete ' + esc(expenseName(e)) + '">Delete</button><button type="button" class="small-btn share-exp" title="Share roast card" aria-label="Share roast card">📤</button></div></li>';
     }).join('') : '<li class="empty">Nothing logged yet. Say it, type it, or paste a UPI SMS. 👆</li>';
 
     // skips
@@ -238,6 +249,7 @@
 
     $('demoBanner').classList.toggle('hidden', !data.demo);
     $('welcomeBanner').classList.toggle('hidden', !!data.onboarded || !!data.demo || data.expenses.length > 0 || data.skips.length > 0);
+    renderHabits(s);
     $('personaChip').textContent = PERSONA_LABEL[data.settings.persona] || PERSONA_LABEL.parent;
     $('langSelect').value = data.settings.language;
     $('langSelect2').value = data.settings.language;
@@ -340,11 +352,16 @@
   async function logExpense(text, source) {
     text = String(text || '').trim();
     if (!text) { toast('Tell me what you spent first.'); return; }
+    const recurring = $('logRecurring').checked;
+    const generation = dataGeneration;
     toast('Logging…', 10000);
     try {
       const resp = await api('/api/log-expense', { method: 'POST', body: { text, source, persona: settings().persona, language: settings().language, context: aiContext() } });
+      if (generation !== dataGeneration) return;
       const d = loadLocal();
+      resp.expense.recurring = recurring;
       d.expenses.push(resp.expense);
+      if (recurring) $('logRecurring').checked = false;
       saveLocal(d);
       refresh();
       showExpense(resp);
@@ -388,7 +405,9 @@
         const fd = new FormData();
         const ext = /mp4/.test(blob.type) ? 'mp4' : /ogg/.test(blob.type) ? 'ogg' : 'webm';
         fd.append('file', blob, 'voice.' + ext);
+        const generation = dataGeneration;
         const r = await api('/api/stt', { method: 'POST', body: fd });
+        if (generation !== dataGeneration) return;
         $('voiceText').value = r.transcript;
         $('micStatus').textContent = 'Heard: "' + r.transcript + '" (' + (r.language_code || 'auto') + ')';
         await logExpense(r.transcript, 'voice');
@@ -429,8 +448,10 @@
     $('buyRoast').textContent = '“' + (c.roastLocal || c.roast) + '”';
     $('buyTip').textContent = c.tipLocal || c.tip || '';
     $('buyAlt').textContent = (c.alternativeLocal || c.alternative) ? '↔️ ' + (c.alternativeLocal || c.alternative) : '';
-    $('skippedBtn').disabled = false;
-    $('skippedBtn').textContent = '✅ I Skipped It! (+' + inr(c.price) + ' Money Saved)';
+    ['skippedBtn', 'coolOffBtn', 'boughtBtn'].forEach((id) => { $(id).disabled = false; });
+    c.decisionMade = null;
+    $('skippedBtn').textContent = 'Skipped it — Add to Saved 🎉';
+    $('coolOffBtn').textContent = 'Cool Off for 24h ⏳';
     $('buyEngine').textContent = engineNote(resp.engine, resp.engineNote, resp.engineCode);
     $('buyResult').scrollIntoView({ behavior: 'smooth', block: 'center' });
     speak(c.roastLocal || c.roast, $('playBuyBtn'), c.persona);
@@ -603,6 +624,472 @@
     return true;
   }
 
+  // ------------------------------------------------------------------ money habits
+  let dataGeneration = 0;
+  let editingExpenseId = null;
+  let editReturnFocus = null;
+  let showAllExpenses = false;
+
+  const expenseName = (e) => String(e.merchant && e.merchant !== 'Unknown' ? e.merchant : (e.item || 'Expense'));
+  const clampPct = (n) => Math.min(100, Math.max(0, Number(n) || 0));
+
+  function savingStreak(saved) {
+    const days = new Set(saved.map((k) => String(k.date || '').slice(0, 10)));
+    let day = istToday();
+    if (!days.has(day)) day = shiftDay(day, -1);
+    let count = 0;
+    while (days.has(day)) { count++; day = shiftDay(day, -1); }
+    return count;
+  }
+
+  // Repeated payments for the same subscription in later months count only once.
+  function recurringKey(e) {
+    return expenseName(e).trim().toLowerCase() + '|' + String(e.category || 'Other').trim().toLowerCase();
+  }
+  function recurringItems(d) {
+    const groups = new Map();
+    for (const e of [...d.expenses].sort(byDateDesc)) {
+      if (!e.recurring) continue;
+      const key = recurringKey(e);
+      const month = String(e.date || '').slice(0, 7);
+      if (!groups.has(key)) groups.set(key, { month, items: [] });
+      const g = groups.get(key);
+      if (g.month === month) g.items.push(e);
+    }
+    return [...groups.values()].flatMap((g) => g.items);
+  }
+
+  function countdownText(readyAt) {
+    const left = Number(readyAt) - Date.now();
+    if (!(left > 0)) return 'Ready to decide';
+    const minutes = Math.floor(left / 60000);
+    if (minutes < 1) return 'Less than 1m left';
+    return Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm left';
+  }
+
+  function updateCountdowns() {
+    document.querySelectorAll('[data-ready-at]').forEach((el) => {
+      const text = countdownText(el.getAttribute('data-ready-at'));
+      el.textContent = text;
+      el.classList.toggle('ready', text === 'Ready to decide');
+    });
+  }
+
+  function setProgress(id, fillId, value) {
+    const pct = clampPct(value);
+    $(fillId).style.width = pct + '%';
+    $(id).setAttribute('aria-valuenow', String(Math.round(pct)));
+  }
+
+  function categoryHtml(entries, total) {
+    if (!entries.length) return '<p class="empty">No spending yet this month.</p>';
+    const max = Math.max(...entries.map((c) => c[1]), 1);
+    return entries.map(([k, val]) =>
+      '<div class="cat"><span>' + (CAT_EMOJI[k] || '💸') + ' ' + esc(k) + '</span><div class="track"><div class="fill" style="width:' + (val / max) * 100 + '%"></div></div><b>' + inr(val) +
+      (total > 0 ? ' <small class="muted">' + Math.round(val / total * 100) + '%</small>' : '') + '</b></div>').join('');
+  }
+
+  function buildNudges(d, s, recurring, streak) {
+    const nudges = [];
+    const today = s.today;
+    const start = shiftDay(today, -6);
+    const week = d.expenses.filter((e) => {
+      const day = String(e.date || '').slice(0, 10);
+      return day >= start && day <= today;
+    });
+    const cats = new Map();
+    for (const e of week) {
+      const k = e.category || 'Other';
+      const c = cats.get(k) || { amount: 0, count: 0 };
+      c.amount += Number(e.amount) || 0;
+      c.count++;
+      cats.set(k, c);
+    }
+    const top = [...cats.entries()].sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0]))[0];
+
+    if (s.spentMonth > s.monthlyBudget) {
+      nudges.push({ icon: '⚠️', text: 'You are ' + inr(s.spentMonth - s.monthlyBudget) + ' over this month’s budget. Consider limiting non-essential spending for the remaining ' + s.daysLeft + ' day' + (s.daysLeft === 1 ? '' : 's') + '.' });
+    } else if (s.monthlyBudget > 0 && s.spentMonth >= s.monthlyBudget * 0.8) {
+      nudges.push({ icon: '⚠️', text: 'You have used ' + Math.round(s.spentMonth / s.monthlyBudget * 100) + '% of your monthly budget, with ' + inr(s.remainingMonth) + ' left.' });
+    }
+
+    if (top) {
+      const [name, c] = top;
+      let text = name + ' is your top spending category over the last 7 days: ' + inr(c.amount) + ' across ' + c.count + ' expense' + (c.count === 1 ? '' : 's') + '.';
+      const discretionary = week.filter((e) => (e.category || 'Other') === name && e.verdict !== 'NEED');
+      if (discretionary.length) text += ' Cutting a quarter of the non-essential spending here could free up about ' + inr(sumAmt(discretionary) * 0.25) + ' per week.';
+      nudges.push({ icon: CAT_EMOJI[name] || '📊', text });
+    }
+
+    const late = week.filter((e) => {
+      const m = String(e.date || '').match(/T(\d{2}):/);
+      if (!m || e.verdict === 'NEED') return false;
+      const h = Number(m[1]);
+      return h >= 21 || h < 5;
+    });
+    if (late.length) {
+      nudges.push({ icon: '🌙', text: late.length + ' non-essential expense' + (late.length === 1 ? '' : 's') + ' worth ' + inr(sumAmt(late)) + ' happened late at night (between 9 PM and 5 AM IST) in the last 7 days. Try parking your next late-night purchase in the Cooling-Off Vault.' });
+    }
+
+    if (recurring.length) {
+      const monthly = sumAmt(recurring);
+      const largest = [...recurring].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+      nudges.push({ icon: '🔁', text: 'Recurring payments add up to ' + inr(monthly) + '/month, or ' + inr(monthly * 12) + '/year. The largest is ' + expenseName(largest) + ' at ' + inr(largest.amount) + '/month. Review any subscription you no longer use.' });
+    }
+
+    if (d.coolingOff.length) {
+      const ready = d.coolingOff.filter((c) => Number(c.readyAt) <= Date.now());
+      if (ready.length) {
+        nudges.push({ icon: '⏳', text: ready.length + ' cooling-off item' + (ready.length === 1 ? ' is' : 's are') + ' ready for a decision (' + inr(sumAmt(ready)) + '). Do you still need ' + (ready.length === 1 ? 'it' : 'them') + '?' });
+      } else {
+        nudges.push({ icon: '⏳', text: 'You paused ' + inr(sumAmt(d.coolingOff)) + ' of purchases. Wait for the 24-hour timer before deciding.' });
+      }
+    }
+
+    if (streak > 0) {
+      const remaining = Math.max(0, d.settings.savingsGoal - s.savedTotal);
+      nudges.push({ icon: '🔥', text: streak + '-day saving streak! You have avoided ' + inr(s.savedTotal) + ' of purchases in total. ' +
+        (remaining > 0 ? inr(remaining) + ' to go for ' + d.settings.savingsGoalName + '.' : 'You have reached your ' + d.settings.savingsGoalName + ' target.') });
+    } else if (d.savedItems.length) {
+      nudges.push({ icon: '🌱', text: 'You have saved ' + inr(s.savedTotal) + ' by skipping purchases before. Skipping one unnecessary purchase today starts a new saving streak.' });
+    }
+
+    if (!nudges.length) {
+      nudges.push({ icon: '🌱', text: 'Log a few expenses or skip an impulse purchase. Your personal spending patterns will appear here.' });
+    }
+    return nudges;
+  }
+
+  function renderHabits(s) {
+    const d = loadLocal();
+    const daily = Math.max(0, (s.monthlyBudget - s.spentMonth) / s.daysLeft);
+    const streak = savingStreak(d.savedItems);
+    $('habitDaily').textContent = inr(daily);
+    $('habitDays').textContent = 'Remaining budget ÷ ' + s.daysLeft + ' day' + (s.daysLeft === 1 ? '' : 's') + ' left, including today';
+    $('habitSaved').textContent = inr(s.savedTotal);
+    $('habitStreak').textContent = '🔥 ' + streak + '-day saving streak';
+    $('habitBudgetText').textContent = inr(s.spentMonth) + ' / ' + inr(s.monthlyBudget);
+    setProgress('habitBudgetProgress', 'habitBudgetFill', s.monthlyBudget > 0 ? s.spentMonth / s.monthlyBudget * 100 : 0);
+    $('habitBudgetProgress').classList.toggle('over', s.spentMonth > s.monthlyBudget);
+    $('habitGoalTitle').textContent = '🎯 ' + d.settings.savingsGoalName;
+    $('habitGoalText').textContent = inr(s.savedTotal) + ' / ' + inr(d.settings.savingsGoal);
+    setProgress('habitGoalProgress', 'habitGoalFill', d.settings.savingsGoal > 0 ? s.savedTotal / d.settings.savingsGoal * 100 : 0);
+    $('habitCategories').innerHTML = categoryHtml(Object.entries(s.byCategory), s.spentMonth);
+
+    $('coolingCount').textContent = d.coolingOff.length ? d.coolingOff.length + ' parked · ' + inr(sumAmt(d.coolingOff)) : '';
+    $('coolingList').innerHTML = d.coolingOff.length ? [...d.coolingOff].sort((a, b) => a.readyAt - b.readyAt).map((c) =>
+      '<li class="habit-item" data-id="' + esc(c.id) + '"><div class="habit-item-head"><div><div class="t">' + esc(c.item) + '</div>' +
+      (c.reason ? '<div class="m">' + esc(c.reason) + '</div>' : '') + '</div><b>' + inr(c.amount) + '</b></div>' +
+      '<span class="countdown" data-ready-at="' + esc(c.readyAt) + '">' + esc(countdownText(c.readyAt)) + '</span>' +
+      '<div class="habit-item-actions"><button type="button" class="small-btn good" data-cool="drop">Dropped it (Saved!)</button>' +
+      '<button type="button" class="small-btn" data-cool="buy">Bought it</button><button type="button" class="small-btn" data-cool="remove">Remove</button></div></li>'
+    ).join('') : '<li class="empty">Nothing parked. Use “Cool Off for 24h” after checking a purchase.</li>';
+    updateCountdowns();
+
+    const recurring = recurringItems(d);
+    const monthly = r2(sumAmt(recurring));
+    $('recurringMonthly').textContent = inr(monthly) + '/mo';
+    $('recurringAnnual').textContent = inr(monthly * 12) + '/yr';
+    $('recurringCount').textContent = recurring.length ? recurring.length + ' active' : '';
+    $('recurringList').innerHTML = recurring.length ? [...recurring].sort((a, b) => Number(b.amount) - Number(a.amount)).map((e) =>
+      '<li class="habit-item" data-id="' + esc(e.id) + '"><div class="habit-item-head"><div><div class="t">' + esc(expenseName(e)) + '</div><div class="m">' +
+      esc(e.category || 'Other') + ' · ' + inr(Number(e.amount) * 12) + '/yr</div></div><b>' + inr(e.amount) + '/mo</b></div>' +
+      '<div class="habit-item-actions"><button type="button" class="small-btn" data-recurring="edit">Edit</button><button type="button" class="small-btn" data-recurring="stop">Stop tracking</button></div></li>'
+    ).join('') : '<li class="empty">No recurring expenses marked yet.</li>';
+
+    $('nudgeList').innerHTML = buildNudges(d, s, recurring, streak).map((n) =>
+      '<li><span aria-hidden="true">' + n.icon + '</span><p>' + esc(n.text) + '</p></li>').join('');
+
+    $('showAllExpenses').classList.toggle('hidden', d.expenses.length <= 60);
+    $('showAllExpenses').textContent = showAllExpenses ? 'Show recent 60' : 'Show all ' + d.expenses.length + ' expenses';
+  }
+
+  function addSaved(d, item, amount, reason) {
+    d.savedItems.push({ id: uid(), date: istStamp(), item: String(item || 'Impulse buy').slice(0, 120), amount: r2(amount), reason: String(reason || '').slice(0, 200) });
+    d.onboarded = true;
+  }
+
+  function lockDecision() {
+    ['skippedBtn', 'coolOffBtn', 'boughtBtn'].forEach((id) => { $(id).disabled = true; });
+  }
+
+  function closeHabitsForm() {
+    $('habitsForm').classList.add('hidden');
+    $('editHabitsBtn').setAttribute('aria-expanded', 'false');
+  }
+
+  function openEditExpense(id) {
+    const e = loadLocal().expenses.find((x) => String(x.id) === String(id));
+    if (!e) return;
+    editingExpenseId = e.id;
+    editReturnFocus = document.activeElement;
+    $('editExpenseItem').value = expenseName(e);
+    $('editExpenseAmount').value = e.amount;
+    const cats = Object.keys(CAT_EMOJI);
+    const current = e.category || 'Other';
+    if (!cats.includes(current)) cats.push(current);
+    $('editExpenseCategory').innerHTML = cats.map((c) => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    $('editExpenseCategory').value = current;
+    $('editExpenseRecurring').checked = !!e.recurring;
+    $('editExpenseModal').classList.remove('hidden');
+    $('editExpenseItem').focus();
+  }
+
+  function closeEditExpense() {
+    $('editExpenseModal').classList.add('hidden');
+    editingExpenseId = null;
+    if (editReturnFocus && document.contains(editReturnFocus)) editReturnFocus.focus({ preventScroll: true });
+    editReturnFocus = null;
+  }
+
+  function downloadFile(filename, content, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function csvCell(value) {
+    let v = value == null ? '' : String(value);
+    // Prevent spreadsheet programs from treating user-entered text as a formula.
+    if (typeof value !== 'number' && /^[\s]*[=+\-@\t\r\n]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+
+  function exportCsv() {
+    const d = loadLocal();
+    const rows = [['Date (IST)', 'Item', 'Description', 'Amount (INR)', 'Category', 'Verdict', 'Monthly Recurring', 'Source', 'Note', 'Sample Data']];
+    for (const e of [...d.expenses].sort(byDateDesc)) {
+      rows.push([e.date, expenseName(e), e.item || '', Number(e.amount), e.category || 'Other', e.verdict || '', e.recurring ? 'Yes' : 'No', e.source || '', e.note || '', e.demo ? 'Yes' : 'No']);
+    }
+    downloadFile('paisaroast-expenses-' + istToday() + '.csv', '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
+    toast('Expenses exported as CSV');
+  }
+
+  function exportJson() {
+    const backup = { app: 'PaisaRoast', exportedAt: new Date().toISOString(), storageKey: STORE_KEY, data: loadLocal() };
+    downloadFile('paisaroast-backup-' + istToday() + '.json', JSON.stringify(backup, null, 2), 'application/json');
+    toast('Full backup exported as JSON');
+  }
+
+  function stopAudio() {
+    try {
+      const p = $('player');
+      p.pause();
+      p.removeAttribute('src');
+      p.load();
+    } catch (_) {}
+    if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+  }
+
+  function wipeAllData() {
+    if (!confirm('Wipe all local data? This permanently deletes your expenses, savings, cooling-off items and settings from this browser. Export a backup first if you want to keep a copy.')) return;
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch (_) {
+      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(INSTALL_TIP_KEY); localStorage.removeItem('pr_seen'); } catch (__) {}
+    }
+    memoryStore = null;
+    resetTransientUI();
+    refresh();
+    toast('All local data wiped');
+  }
+
+  function resetTransientUI() {
+    dataGeneration++;
+    state.lastExpense = null;
+    state.lastCheck = null;
+    state.shareTarget = null;
+    if (state.recording) {
+      try {
+        if (state.recording.stream) state.recording.onstop = null;
+        const rec = state.recording;
+        if (rec.stream) {
+          rec.stream.getTracks().forEach((t) => t.stop());
+          rec.stop();
+        } else if (rec.abort) rec.abort();
+      } catch (_) {}
+      state.recording = null;
+      $('micBtn').classList.remove('recording');
+    }
+    stopAudio();
+    ['roastCard', 'buyResult', 'settingsSheet', 'shareModal', 'editExpenseModal', 'smsPreview', 'demoBanner'].forEach((id) => $(id).classList.add('hidden'));
+    editingExpenseId = null;
+    editReturnFocus = null;
+    showAllExpenses = false;
+    closeHabitsForm();
+    ['voiceText', 'textInput', 'smsInput', 'buyItem', 'buyPrice', 'buyReason', 'habitBudget', 'habitGoalName', 'habitGoalTarget', 'budgetInput',
+      'editExpenseItem', 'editExpenseAmount'].forEach((id) => { $(id).value = ''; });
+    ['roastAmount', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'buyMeta', 'buyRoast', 'buyTip', 'buyAlt', 'buyEngine', 'smsPreview'].forEach((id) => { $(id).textContent = ''; });
+    $('logRecurring').checked = false;
+    $('editExpenseRecurring').checked = false;
+    const canvas = $('shareCanvas');
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    selectTab('voice');
+    if (typeof resetPendingPersona === 'function') resetPendingPersona();
+  }
+
+  let resetPendingPersona = null;
+
+  function bindHabits() {
+    $('editHabitsBtn').addEventListener('click', () => {
+      const st = loadLocal().settings;
+      $('habitBudget').value = st.monthlyBudget;
+      $('habitGoalName').value = st.savingsGoalName;
+      $('habitGoalTarget').value = st.savingsGoal;
+      $('habitsForm').classList.remove('hidden');
+      $('editHabitsBtn').setAttribute('aria-expanded', 'true');
+      $('habitBudget').focus();
+    });
+    $('cancelHabitsBtn').addEventListener('click', closeHabitsForm);
+    $('habitsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const budget = Number($('habitBudget').value);
+      const target = Number($('habitGoalTarget').value);
+      const name = $('habitGoalName').value.trim().slice(0, 60);
+      if (!Number.isFinite(budget) || budget < 0.01 || budget > 1e9) { toast('Monthly budget must be a positive number.'); return; }
+      if (!name) { toast('Enter a name for your savings goal.'); return; }
+      if (!Number.isFinite(target) || target < 0.01 || target > 1e9) { toast('Savings target must be a positive number.'); return; }
+      const d = loadLocal();
+      d.settings.monthlyBudget = r2(budget);
+      d.settings.savingsGoalName = name;
+      d.settings.savingsGoal = r2(target);
+      d.onboarded = true;
+      saveLocal(d);
+      closeHabitsForm();
+      refresh();
+      toast(memoryStore ? 'Browser storage is unavailable; changes are only kept until you close this page.' : 'Budget and savings goal saved');
+    });
+
+    $('coolOffBtn').addEventListener('click', () => {
+      const c = state.lastCheck;
+      if (!c || $('coolOffBtn').disabled) return;
+      const d = loadLocal();
+      const now = Date.now();
+      c.decisionMade = 'cooling';
+      d.coolingOff.push({
+        id: uid(), item: String(c.item || 'Impulse buy').slice(0, 120), amount: r2(c.price),
+        reason: String(c.reason || '').slice(0, 200), category: String(c.category || guessLocalCategory(c.item)),
+        createdAt: now, readyAt: now + 24 * 60 * 60 * 1000, date: istStamp()
+      });
+      d.onboarded = true;
+      saveLocal(d);
+      lockDecision();
+      $('coolOffBtn').textContent = '⏳ Parked for 24 hours';
+      refresh();
+      toast('Parked in the Cooling-Off Vault. Decide again in 24 hours ⏳');
+    });
+
+    $('coolingList').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-cool]');
+      const li = ev.target.closest('[data-id]');
+      if (!btn || !li) return;
+      const d = loadLocal();
+      const c = d.coolingOff.find((x) => String(x.id) === li.dataset.id);
+      if (!c) return;
+      const action = btn.dataset.cool;
+      d.coolingOff = d.coolingOff.filter((x) => x.id !== c.id);
+      if (action === 'drop') {
+        addSaved(d, c.item, c.amount, c.reason || 'Dropped after cooling off');
+      } else if (action === 'buy') {
+        d.expenses.push({
+          id: uid(), date: istStamp(), amount: r2(c.amount), merchant: c.item, item: c.item,
+          category: c.category || 'Other', verdict: 'WANT', roast: 'You took time to think before buying ' + c.item + '.',
+          tip: 'Keep checking your remaining budget before your next purchase.', note: c.reason || '',
+          source: 'text', persona: d.settings.persona, engine: 'offline', recurring: false
+        });
+      } else if (action !== 'remove') return;
+      saveLocal(d);
+      refresh();
+      toast(action === 'drop' ? '🎉 ' + inr(c.amount) + ' added to Money Saved' : action === 'buy' ? 'Purchase added to your expenses' : 'Removed from the Cooling-Off Vault');
+    });
+
+    $('recurringList').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-recurring]');
+      const li = ev.target.closest('[data-id]');
+      if (!btn || !li) return;
+      const d = loadLocal();
+      const e = d.expenses.find((x) => String(x.id) === li.dataset.id);
+      if (!e) return;
+      if (btn.dataset.recurring === 'edit') { openEditExpense(e.id); return; }
+      const key = recurringKey(e);
+      d.expenses.forEach((x) => { if (x.recurring && recurringKey(x) === key) x.recurring = false; });
+      saveLocal(d);
+      refresh();
+      toast('Stopped tracking this recurring expense');
+    });
+
+    $('editExpenseForm').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (editingExpenseId == null) return;
+      const item = $('editExpenseItem').value.trim().slice(0, 120);
+      const amount = Number($('editExpenseAmount').value);
+      const category = $('editExpenseCategory').value;
+      if (!item) { toast('Enter an item name.'); return; }
+      if (!Number.isFinite(amount) || amount < 0.01 || amount > 1e9) { toast('Amount must be a positive number.'); return; }
+      const d = loadLocal();
+      const e = d.expenses.find((x) => x.id === editingExpenseId);
+      if (!e) { closeEditExpense(); refresh(); toast('This expense no longer exists.'); return; }
+      if (item !== expenseName(e)) { e.item = item; e.merchant = item; }
+      e.amount = r2(amount);
+      e.category = category || 'Other';
+      e.recurring = $('editExpenseRecurring').checked;
+      saveLocal(d);
+      if (state.lastExpense && state.lastExpense.id === e.id) {
+        state.lastExpense = { ...state.lastExpense, ...e };
+        $('roastAmount').textContent = inr(e.amount) + ' · ' + expenseName(e) + ' · ' + e.category;
+      }
+      closeEditExpense();
+      refresh();
+      toast('Expense updated');
+    });
+    $('closeEditExpense').addEventListener('click', closeEditExpense);
+    $('cancelEditExpense').addEventListener('click', closeEditExpense);
+    $('editExpenseModal').addEventListener('click', (e) => { if (e.target === $('editExpenseModal')) closeEditExpense(); });
+    document.addEventListener('keydown', (e) => {
+      if ($('editExpenseModal').classList.contains('hidden')) return;
+      if (e.key === 'Escape') { closeEditExpense(); return; }
+      if (e.key === 'Tab') {
+        const focusable = [...$('editExpenseModal').querySelectorAll('button, input, select')].filter((el) => !el.disabled);
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
+
+    $('showAllExpenses').addEventListener('click', () => { showAllExpenses = !showAllExpenses; refresh(); });
+    $('exportCsvBtn').addEventListener('click', exportCsv);
+    $('exportJsonBtn').addEventListener('click', exportJson);
+    $('wipeDataBtn').addEventListener('click', wipeAllData);
+
+    let lastDay = istToday();
+    setInterval(() => {
+      if (!state.data) return;
+      updateCountdowns();
+      const today = istToday();
+      if (today !== lastDay) { lastDay = today; refresh(); }
+    }, 15000);
+  }
+
+  function guessLocalCategory(text) {
+    const rules = [
+      ['Food Delivery', /swiggy|zomato/i], ['Groceries', /grocer|blinkit|zepto|dmart/i],
+      ['Transport', /uber|ola|auto|metro|petrol/i], ['Entertainment', /netflix|spotify|movie|game|hotstar/i],
+      ['Bills & Recharge', /recharge|bill|airtel|jio/i], ['Health', /medicine|gym|pharmacy/i],
+      ['Travel', /flight|hotel|trip|travel/i], ['Education', /course|book/i],
+      ['Dining Out', /coffee|chai|cafe|restaurant|pizza/i]
+    ];
+    for (const [cat, re] of rules) if (re.test(String(text || ''))) return cat;
+    return 'Shopping';
+  }
+
   // ------------------------------------------------------------------ events
   function bind() {
     document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.tab)));
@@ -670,8 +1157,10 @@
     $('expenseList').addEventListener('click', async (ev) => {
       const li = ev.target.closest('.item'); if (!li) return;
       const e = state.data.expenses.find((x) => x.id === li.dataset.id); if (!e) return;
-      if (ev.target.closest('.del-exp')) {
-        try { const d = loadLocal(); d.expenses = d.expenses.filter((x) => x.id !== e.id); saveLocal(d); refresh(); toast('Expense deleted'); if (state.lastExpense && state.lastExpense.id === e.id) $('roastCard').classList.add('hidden'); } catch (err) { toast(err.message); }
+      if (ev.target.closest('.edit-exp')) {
+        openEditExpense(e.id);
+      } else if (ev.target.closest('.del-exp')) {
+        try { const d = loadLocal(); d.expenses = d.expenses.filter((x) => x.id !== e.id); saveLocal(d); refresh(); toast('Expense deleted'); if (state.lastExpense && state.lastExpense.id === e.id) { state.lastExpense = null; $('roastCard').classList.add('hidden'); } } catch (err) { toast(err.message); }
       } else if (ev.target.closest('.share-exp')) {
         state.lastExpense = e;
         openShare({ badge: VERDICT_LABEL[e.verdict] || e.verdict, amount: e.amount, title: 'spent on ' + (e.merchant && e.merchant !== 'Unknown' ? e.merchant : e.item || 'something'), quote: e.roastLocal || e.roast, persona: (PERSONA_LABEL[e.persona || settings().persona] || '').replace(/^\S+\s/, '') });
@@ -690,8 +1179,10 @@
       if (!item || !(price > 0)) { toast('Enter the item and price.'); return; }
       const btn = e.target.querySelector('button[type=submit]');
       btn.disabled = true;
+      const generation = dataGeneration;
       try {
         const resp = await api('/api/should-i-buy', { method: 'POST', body: { item, price, reason: $('buyReason').value.trim(), persona: settings().persona, language: settings().language, context: aiContext() } });
+        if (generation !== dataGeneration) return;
         showCheck(resp);
         refreshHealth();
       } catch (err) { toast(err.message); } finally { btn.disabled = false; }
@@ -699,32 +1190,43 @@
     $('playBuyBtn').addEventListener('click', () => { const c = state.lastCheck; if (c) speak(c.roastLocal || c.roast, $('playBuyBtn'), c.persona); });
     $('shareBuyBtn').addEventListener('click', () => {
       const c = state.lastCheck; if (!c) return;
-      const skipped = $('skippedBtn').disabled;
+      const skipped = c.decisionMade === 'saved';
       openShare({ badge: skipped ? 'SMART SKIP' : c.decision, amount: c.price, saved: skipped, title: (skipped ? 'saved by skipping ' : c.decision === 'SKIP' ? 'thinking of buying ' : 'okay to buy ') + c.item + (c.reason ? ' (' + c.reason + ')' : ''), quote: c.roastLocal || c.roast, persona: (PERSONA_LABEL[c.persona] || '').replace(/^\S+\s/, '') });
     });
     $('skippedBtn').addEventListener('click', async () => {
-      const c = state.lastCheck; if (!c) return;
+      const c = state.lastCheck; if (!c || c.decisionMade) return;
       try {
         const d = loadLocal();
-        d.skips.push({ id: uid(), date: istStamp(), item: String(c.item || 'Impulse buy').slice(0, 80), amount: Math.round(Number(c.price) * 100) / 100, reason: String(c.reason || '').slice(0, 200) });
+        addSaved(d, c.item, c.price, c.reason);
         saveLocal(d);
+        c.decisionMade = 'saved';
+        lockDecision();
         refresh();
-        $('skippedBtn').disabled = true;
         $('skippedBtn').textContent = '🎉 Saved ' + inr(c.price) + '! Added to Money Saved';
         toast('Smart skip! ' + inr(c.price) + ' added to Money Saved 💰');
       } catch (err) { toast(err.message); }
     });
     $('boughtBtn').addEventListener('click', async () => {
-      const c = state.lastCheck; if (!c) return;
+      const c = state.lastCheck; if (!c || c.decisionMade) return;
+      const generation = dataGeneration;
+      c.decisionMade = 'buying';
+      lockDecision();
       try {
         const r = await api('/api/bought-anyway', { method: 'POST', body: { item: c.item, price: c.price, reason: c.reason, persona: settings().persona, language: settings().language, context: aiContext() } });
+        if (generation !== dataGeneration) return;
         const d = loadLocal();
         d.expenses.push(r.expense);
         saveLocal(d);
+        c.decisionMade = 'bought';
         refresh();
-        $('buyResult').classList.add('hidden');
+        if (state.lastCheck === c) $('buyResult').classList.add('hidden');
         showExpense({ expense: r.expense, persona: settings().persona, engine: r.engine, engineNote: r.engineNote, localization: r.localization });
-      } catch (err) { toast(err.message); }
+      } catch (err) {
+        if (generation !== dataGeneration) return;
+        c.decisionMade = null;
+        if (state.lastCheck === c) ['skippedBtn', 'coolOffBtn', 'boughtBtn'].forEach((id) => { $(id).disabled = false; });
+        toast(err.message);
+      }
     });
 
     // language
@@ -754,7 +1256,14 @@
     $('langSelect').addEventListener('change', (e) => onLang(e.target.value));
 
     // settings
-    const openSettings = () => { $('budgetInput').value = settings().monthlyBudget; $('settingsSheet').classList.remove('hidden'); refreshHealth(); };
+    const openSettings = () => {
+      const st = loadLocal().settings;
+      $('budgetInput').value = st.monthlyBudget;
+      $('settingsGoalName').value = st.savingsGoalName;
+      $('settingsGoalTarget').value = st.savingsGoal;
+      $('settingsSheet').classList.remove('hidden');
+      refreshHealth();
+    };
     $('settingsBtn').addEventListener('click', openSettings);
     $('editBudgetBtn').addEventListener('click', openSettings);
     $('closeSettings').addEventListener('click', () => $('settingsSheet').classList.add('hidden'));
@@ -768,8 +1277,14 @@
       try {
         const budget = Number($('budgetInput').value);
         if (!(budget > 0) || budget > 1e9) { toast('Monthly budget must be a positive number.'); return; }
+        const goalName = $('settingsGoalName').value.trim().slice(0, 60);
+        const goalTarget = Number($('settingsGoalTarget').value);
+        if (!goalName) { toast('Enter a name for your savings goal.'); return; }
+        if (!Number.isFinite(goalTarget) || goalTarget < 0.01 || goalTarget > 1e9) { toast('Savings target must be a positive number.'); return; }
         const d = loadLocal();
         d.settings.monthlyBudget = Math.round(budget * 100) / 100;
+        d.settings.savingsGoalName = goalName;
+        d.settings.savingsGoal = r2(goalTarget);
         if (pendingPersona && PERSONAS_OK.includes(pendingPersona)) d.settings.persona = pendingPersona;
         d.onboarded = true;
         saveLocal(d);
@@ -783,8 +1298,10 @@
     });
 
     const loadDemo = async () => {
+      const generation = dataGeneration;
       try {
         const sample = await api('/api/demo');
+        if (generation !== dataGeneration) return;
         const d = loadLocal();
         d.expenses = d.expenses.filter((e) => !e.demo).concat(sample.expenses || []);
         d.skips = d.skips.filter((k) => !k.demo).concat(sample.skips || []);
@@ -808,21 +1325,18 @@
     $('welcomeDemoBtn').addEventListener('click', loadDemo);
     $('welcomeStartBtn').addEventListener('click', () => {
       const d = loadLocal(); d.onboarded = true; saveLocal(d); refresh();
-      $('budgetInput').value = settings().monthlyBudget;
-      $('settingsSheet').classList.remove('hidden');
+      openSettings();
     });
     $('loadDemoBtn').addEventListener('click', loadDemo);
     $('clearDemoBtn').addEventListener('click', clearDemo);
     $('clearDemoBtn2').addEventListener('click', clearDemo);
-    $('resetAllBtn').addEventListener('click', async () => {
-      if (!confirm('Delete all expenses, skips and reset settings?')) return;
-      try { localStorage.removeItem(STORE_KEY); localStorage.removeItem('pr_seen'); } catch (_) {}
-      memoryStore = null;
-      refresh();
-      $('settingsSheet').classList.add('hidden');
-      $('roastCard').classList.add('hidden'); $('buyResult').classList.add('hidden');
-      toast('All data deleted');
-    });
+    $('resetAllBtn').addEventListener('click', wipeAllData);
+    resetPendingPersona = () => {
+      pendingPersona = null;
+      $('settingsGoalName').value = '';
+      $('settingsGoalTarget').value = '';
+    };
+    bindHabits();
 
     // share modal
     $('closeShare').addEventListener('click', () => $('shareModal').classList.add('hidden'));
@@ -865,7 +1379,14 @@
   }
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.data) refresh(); });
-  window.addEventListener('storage', (e) => { if (e.key === STORE_KEY && state.data) refresh(); });
+  window.addEventListener('storage', (e) => {
+    if (!state.data) return;
+    if (e.key === null) { resetTransientUI(); refresh(); }
+    else if (e.key === STORE_KEY) {
+      if (e.newValue === null) resetTransientUI();
+      refresh();
+    }
+  });
 
   document.addEventListener('DOMContentLoaded', init);
 })();
