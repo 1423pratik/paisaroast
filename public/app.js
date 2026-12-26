@@ -488,55 +488,51 @@
     const ctx = canvas.getContext('2d');
     const W = 1080, H = 1350;
     canvas.width = W; canvas.height = H;
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#2a1a13'); bg.addColorStop(1, '#120b08');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(W * 0.85, 80, 20, W * 0.85, 80, 620);
-    glow.addColorStop(0, 'rgba(255,107,44,.55)'); glow.addColorStop(1, 'rgba(255,107,44,0)');
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#FAF9F6'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#15803D'; ctx.fillRect(0, 0, W, 16);
 
     const F = 'Inter, "Noto Sans Devanagari", "Noto Sans", Arial, sans-serif';
     // header
-    ctx.fillStyle = '#ff8a3d'; roundRect(ctx, 80, 80, 96, 96, 28); ctx.fill();
+    ctx.fillStyle = '#ECFDF5'; roundRect(ctx, 80, 80, 96, 96, 28); ctx.fill();
     ctx.font = '60px ' + F; ctx.textAlign = 'center'; ctx.fillText('🔥', 128, 150);
-    ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 64px ' + F; ctx.fillText('PaisaRoast', 200, 150);
-    ctx.fillStyle = '#d9bfb0'; ctx.font = '500 30px ' + F; ctx.fillText('Track. Get roasted. Save more.', 202, 190);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#1C1917'; ctx.font = '800 64px ' + F; ctx.fillText('PaisaRoast', 200, 150);
+    ctx.fillStyle = '#57534E'; ctx.font = '500 30px ' + F; ctx.fillText('Track. Get roasted. Save more.', 202, 190);
 
     // badge
-    const colors = { 'OFFER TRAP': '#e8352b', NEED: '#1f9d6a', WANT: '#f2a516', 'SMART SKIP': '#1f9d6a', SKIP: '#e8352b', BUY: '#1f9d6a' };
+    const colors = { 'OFFER TRAP': '#C2410C', NEED: '#15803D', WANT: '#B45309', 'SMART SKIP': '#15803D', SKIP: '#C2410C', BUY: '#15803D' };
     ctx.font = '900 44px ' + F;
     const bw = ctx.measureText(card.badge).width + 70;
-    ctx.fillStyle = colors[card.badge] || '#ff6b2c';
+    ctx.fillStyle = colors[card.badge] || '#15803D';
     roundRect(ctx, 80, 260, bw, 86, 22); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(card.badge, 115, 320);
 
     // amount
-    ctx.fillStyle = '#fff'; ctx.font = '900 150px ' + F;
+    ctx.fillStyle = '#1C1917'; ctx.font = '900 150px ' + F;
     ctx.fillText((card.saved ? '+' : '') + inr(card.amount), 80, 520);
-    ctx.fillStyle = '#f0d9cb'; ctx.font = '600 46px ' + F;
+    ctx.fillStyle = '#57534E'; ctx.font = '600 46px ' + F;
     wrapText(ctx, card.title, 80, 590, W - 160, 56, 2);
 
     // quote box
-    ctx.fillStyle = '#fff7f0'; roundRect(ctx, 80, 680, W - 160, 420, 36); ctx.fill();
-    ctx.fillStyle = '#ff6b2c'; ctx.font = '900 150px Georgia, serif'; ctx.fillText('“', 110, 810);
-    ctx.fillStyle = '#221a16'; ctx.font = '700 50px ' + F;
+    ctx.fillStyle = '#FFFFFF'; roundRect(ctx, 80, 680, W - 160, 420, 36); ctx.fill(); ctx.strokeStyle = '#E7E5E4'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#C2410C'; ctx.font = '900 150px Georgia, serif'; ctx.fillText('“', 110, 810);
+    ctx.fillStyle = '#1C1917'; ctx.font = '700 50px ' + F;
     wrapText(ctx, card.quote, 130, 870, W - 260, 66, 5);
-    ctx.fillStyle = '#7a6a60'; ctx.font = '600 32px ' + F; ctx.textAlign = 'right';
+    ctx.fillStyle = '#57534E'; ctx.font = '600 32px ' + F; ctx.textAlign = 'right';
     ctx.fillText('— ' + card.persona, W - 120, 1064); ctx.textAlign = 'left';
 
     // stats strip
     if (state.data) {
       const s = state.data.summary;
-      ctx.fillStyle = 'rgba(255,255,255,.08)'; roundRect(ctx, 80, 1130, W - 160, 90, 24); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = '600 32px ' + F;
+      ctx.fillStyle = '#ECFDF5'; roundRect(ctx, 80, 1130, W - 160, 90, 24); ctx.fill();
+      ctx.fillStyle = '#166534'; ctx.font = '600 32px ' + F;
       ctx.fillText('💰 Money saved this month: ' + inr(s.savedMonth), 110, 1187);
       ctx.textAlign = 'right'; ctx.fillText('Left: ' + inr(s.remainingMonth), W - 110, 1187); ctx.textAlign = 'left';
     }
 
     // footer
-    ctx.fillStyle = '#ffb38a'; ctx.font = '800 36px ' + F;
+    ctx.fillStyle = '#15803D'; ctx.font = '800 36px ' + F;
     ctx.fillText('#PaisaRoast  #SarvamAI', 80, 1290);
-    ctx.fillStyle = '#a88f82'; ctx.font = '500 28px ' + F; ctx.textAlign = 'right';
+    ctx.fillStyle = '#57534E'; ctx.font = '500 28px ' + F; ctx.textAlign = 'right';
     ctx.fillText('Built with Sarvam AI', W - 80, 1290); ctx.textAlign = 'left';
   }
 
@@ -1261,6 +1257,7 @@
       $('budgetInput').value = st.monthlyBudget;
       $('settingsGoalName').value = st.savingsGoalName;
       $('settingsGoalTarget').value = st.savingsGoal;
+      $('langSelect2').value = st.language;
       $('settingsSheet').classList.remove('hidden');
       refreshHealth();
     };
@@ -1282,6 +1279,9 @@
         if (!goalName) { toast('Enter a name for your savings goal.'); return; }
         if (!Number.isFinite(goalTarget) || goalTarget < 0.01 || goalTarget > 1e9) { toast('Savings target must be a positive number.'); return; }
         const d = loadLocal();
+        const lang = $('langSelect2').value;
+        const languageChanged = !!LANGS[lang] && lang !== d.settings.language;
+        if (languageChanged) d.settings.language = lang;
         d.settings.monthlyBudget = Math.round(budget * 100) / 100;
         d.settings.savingsGoalName = goalName;
         d.settings.savingsGoal = r2(goalTarget);
@@ -1289,10 +1289,9 @@
         d.onboarded = true;
         saveLocal(d);
         refresh();
-        const lang = $('langSelect2').value;
-        if (lang !== settings().language) await onLang(lang);
         pendingPersona = null;
         $('settingsSheet').classList.add('hidden');
+        if (languageChanged) await onLang(lang);
         toast('Settings saved');
       } catch (err) { toast(err.message); }
     });
