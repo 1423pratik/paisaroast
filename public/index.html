@@ -15,10 +15,11 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="logo">🔥</div>
+        <div class="logo" aria-hidden="true">🔥</div>
         <div>
           <h1>Paisa<span>Roast</span></h1>
           <p class="tagline">Track. Get roasted. Save more.</p>
@@ -26,9 +27,11 @@
       </div>
       <div class="top-actions">
         <select id="langSelect" class="pill-select" aria-label="Roast language"></select>
-        <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙️</button>
+        <button type="button" id="settingsBtn" class="icon-btn" aria-label="Settings" aria-haspopup="dialog" aria-controls="settingsSheet">⚙️</button>
       </div>
     </header>
+
+    <main id="mainContent" class="main-content" tabindex="-1">
 
     <p class="trust-badge" id="trustBadge">🔒 DPDP · On-device data · No bank login · No SMS</p>
     <div id="iosInstallTip" class="banner install hidden">
@@ -74,7 +77,7 @@
       </div>
       <div class="budget-line">
         <span class="muted small">Monthly budget <b id="budgetText">₹0</b></span>
-        <button id="editBudgetBtn" class="link-btn">Edit</button>
+        <button id="editBudgetBtn" class="link-btn" aria-label="Edit budget">Edit</button>
       </div>
     </section>
 
@@ -113,15 +116,15 @@
     </section>
 
     <!-- Logger -->
-    <section class="card logger-card">
+    <section class="card logger-card" id="loggerCard">
       <div class="section-head">
         <h2>Log an expense</h2>
         <div class="persona-chip" id="personaChip">😠 Strict Indian Parent</div>
       </div>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="voice">🎙️ Voice</button>
-        <button class="tab" data-tab="text">⌨️ Type</button>
-        <button class="tab" data-tab="sms">📩 UPI SMS</button>
+      <div class="tabs" role="tablist" aria-label="Expense entry method">
+        <button type="button" class="tab active" id="tab-voice" role="tab" aria-controls="panel-voice" aria-selected="true" tabindex="0" data-tab="voice">🎙️ Voice</button>
+        <button type="button" class="tab" id="tab-text" role="tab" aria-controls="panel-text" aria-selected="false" tabindex="-1" data-tab="text">⌨️ Type</button>
+        <button type="button" class="tab" id="tab-sms" role="tab" aria-controls="panel-sms" aria-selected="false" tabindex="-1" data-tab="sms">📩 UPI SMS</button>
       </div>
 
       <div class="quick-log" id="quickLog">
@@ -134,21 +137,21 @@
         </div>
       </div>
 
-      <div class="tab-panel" id="panel-voice">
-        <button id="micBtn" class="mic" aria-label="Tap to speak">
+      <div class="tab-panel" id="panel-voice" role="tabpanel" aria-labelledby="tab-voice">
+        <button type="button" id="micBtn" class="mic" aria-label="Tap to speak" aria-pressed="false">
           <svg class="mic-icon" viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="#fff" stroke="none"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/></svg>
         </button>
-        <p id="micStatus" class="muted center">Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"</p>
+        <p id="micStatus" class="muted center" aria-live="polite">Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"</p>
         <p class="muted tiny center">English, Hinglish and 10 Indian languages via Sarvam speech-to-text</p>
         <div class="voice-edit">
-          <input id="voiceText" type="text" placeholder="Transcript appears here (you can edit)" />
-          <button id="voiceLogBtn" class="btn primary">Log</button>
+          <input id="voiceText" type="text" aria-label="Voice expense transcript" placeholder="Transcript appears here (you can edit)" />
+          <button type="button" id="voiceLogBtn" class="btn primary" aria-label="Log voice expense">Log</button>
         </div>
       </div>
 
-      <div class="tab-panel hidden" id="panel-text">
+      <div class="tab-panel hidden" id="panel-text" role="tabpanel" aria-labelledby="tab-text">
         <form id="textForm" class="stack">
-          <input id="textInput" type="text" autocomplete="off" placeholder='e.g. "Swiggy 420 biryani 50% off coupon"' />
+          <input id="textInput" type="text" aria-label="Expense description and amount" autocomplete="off" placeholder='e.g. "Swiggy 420 biryani 50% off coupon"' />
           <div class="chips">
             <button type="button" class="chip" data-fill="Swiggy 420 biryani 50% off coupon">🍔 Swiggy 420</button>
             <button type="button" class="chip" data-fill="Blinkit 650 groceries">🥦 Groceries 650</button>
@@ -159,9 +162,9 @@
         </form>
       </div>
 
-      <div class="tab-panel hidden" id="panel-sms">
+      <div class="tab-panel hidden" id="panel-sms" role="tabpanel" aria-labelledby="tab-sms">
         <form id="smsForm" class="stack">
-          <textarea id="smsInput" rows="3" placeholder="Paste a bank / UPI debit SMS, e.g. Rs. 450.00 debited from A/c XX1234 to VPA zomato@okaxis on 23-12-26"></textarea>
+          <textarea id="smsInput" rows="3" aria-label="Bank or UPI debit SMS" placeholder="Paste a bank / UPI debit SMS, e.g. Rs. 450.00 debited from A/c XX1234 to VPA zomato@okaxis on 23-12-26"></textarea>
           <div id="smsPreview" class="sms-preview hidden"></div>
           <div class="chips">
             <button type="button" class="chip" data-sms="Rs. 450.00 debited from A/c XX1234 to VPA zomato@okaxis on 23-12-26. Ref 998877">Zomato SMS</button>
@@ -174,7 +177,7 @@
     </section>
 
     <!-- Roast result -->
-    <section id="roastCard" class="card roast hidden" aria-live="polite">
+    <section id="roastCard" class="card roast hidden">
       <div class="roast-head">
         <span id="roastBadge" class="badge">WANT</span>
         <span id="roastMeta" class="muted small"></span>
@@ -202,14 +205,14 @@
         <span class="muted tiny">Check before you pay</span>
       </div>
       <form id="buyForm" class="stack">
-        <input id="buyItem" type="text" placeholder="Item, e.g. Boat headphones" autocomplete="off" />
+        <input id="buyItem" type="text" aria-label="Item you want to buy" placeholder="Item, e.g. Boat headphones" autocomplete="off" />
         <div class="row">
-          <input id="buyPrice" type="number" inputmode="decimal" min="1" placeholder="Price ₹" />
-          <input id="buyReason" type="text" placeholder="Reason, e.g. 50% off sale" autocomplete="off" />
+          <input id="buyPrice" type="number" aria-label="Price in rupees" inputmode="decimal" min="1" placeholder="Price ₹" />
+          <input id="buyReason" type="text" aria-label="Reason for buying" placeholder="Reason, e.g. 50% off sale" autocomplete="off" />
         </div>
         <button class="btn dark" type="submit">Ask PaisaRoast</button>
       </form>
-      <div id="buyResult" class="buy-result hidden" aria-live="polite">
+      <div id="buyResult" class="buy-result hidden">
         <div class="roast-head">
           <span id="buyBadge" class="badge big-badge">SKIP</span>
           <span id="buyMeta" class="muted small"></span>
@@ -255,7 +258,7 @@
     </section>
 
     <!-- Breakdown -->
-    <section class="card">
+    <section class="card breakdown-card">
       <div class="section-head"><h2>Need vs Want vs Offer Trap</h2><span id="monthLabel" class="muted tiny"></span></div>
       <div class="split-bar" id="splitBar"><span class="seg need"></span><span class="seg want"></span><span class="seg trap"></span></div>
       <div class="legend">
@@ -283,12 +286,16 @@
     <section class="card" id="privacyCard">
       <div class="section-head"><h2>🔒 Privacy &amp; Data</h2></div>
       <p class="muted small habit-note">Download your expenses as a spreadsheet or save a full backup of your budget, savings, cooling-off items and settings. Exports contain your personal financial records, so keep them safe.</p>
+      <p class="muted small habit-note">Your expenses, savings and settings are stored only in this browser. PaisaRoast does not ask for bank login or SMS permissions.</p>
       <div class="privacy-actions">
         <button type="button" id="exportCsvBtn" class="btn ghost">⬇️ Export CSV</button>
         <button type="button" id="exportJsonBtn" class="btn ghost">⬇️ Export JSON</button>
+        <button type="button" id="restoreJsonBtn" class="btn ghost">⬆️ Restore JSON backup</button>
         <button type="button" id="wipeDataBtn" class="btn danger">🗑️ Wipe All Local Data</button>
       </div>
     </section>
+
+    </main>
 
     <footer class="footer">
       <p>Powered by <b>Sarvam AI</b>: Saaras speech-to-text · Sarvam LLM · Bulbul voice · Mayura translate</p>
@@ -297,9 +304,31 @@
   </div>
 
   <!-- Settings sheet -->
-  <div id="settingsSheet" class="sheet hidden" role="dialog" aria-modal="true">
+  <div id="settingsSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="sheet-body">
-      <div class="section-head"><h2>Settings</h2><button id="closeSettings" class="icon-btn">✕</button></div>
+      <div class="section-head"><h2 id="settingsTitle">Settings</h2><button type="button" id="closeSettings" class="icon-btn" aria-label="Close settings">✕</button></div>
+            <section class="settings-section" aria-labelledby="accessibilityTitle">
+        <h3 id="accessibilityTitle">Accessibility</h3>
+        <label class="check-field setting-toggle"><input type="checkbox" id="simpleModeToggle" role="switch" /><span><b>Simple / Large-Text Mode</b><small class="muted">Larger text, bigger buttons, fewer distractions and higher contrast. Changes apply immediately.</small></span></label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="settingsPrivacyTitle">
+        <h3 id="settingsPrivacyTitle">Privacy &amp; DPDP notice</h3>
+        <p class="muted small">Your expenses, savings and settings are stored only in this browser. PaisaRoast does not ask for bank login or SMS permissions.</p>
+        <p class="muted small">When you use online features, your expense text, voice recording or budget details are sent to the PaisaRoast server and Sarvam AI to create roasts, transcribe speech, translate or read replies aloud. The server does not save these records to a database.</p>
+        <p class="muted small">You can export, correct or delete your data at any time. Turn on local-only mode to withdraw from online processing.</p>
+        <label class="check-field setting-toggle"><input type="checkbox" id="localOnlyToggle" role="switch" /><span><b>Local-only mode</b><small class="muted">Process expenses and purchase checks entirely in this browser, without sending them to the server or Sarvam AI. Cloud voice input is disabled; type your expense instead.</small></span></label>
+      </section>
+
+      <section class="settings-section" aria-labelledby="backupTitle">
+        <h3 id="backupTitle">Backup &amp; restore</h3>
+        <div class="backup-actions">
+          <button type="button" id="settingsExportJsonBtn" class="btn ghost">⬇️ Export JSON</button>
+          <button type="button" id="settingsRestoreJsonBtn" class="btn ghost">⬆️ Restore JSON backup</button>
+        </div>
+        <p class="muted tiny">Restoring a backup replaces the data currently in this browser. The file is read only on your device.</p>
+      </section>
+
       <label class="field">Monthly budget (₹)<input id="budgetInput" type="number" min="1" inputmode="numeric" /></label>
       <div class="field">Roast persona
         <div class="persona-list" id="personaList">
@@ -336,9 +365,9 @@
   </div>
 
   <!-- Share card modal -->
-  <div id="shareModal" class="sheet hidden" role="dialog" aria-modal="true">
+  <div id="shareModal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
     <div class="sheet-body">
-      <div class="section-head"><h2>Spend Roast Card</h2><button id="closeShare" class="icon-btn">✕</button></div>
+      <div class="section-head"><h2 id="shareTitle">Spend Roast Card</h2><button type="button" id="closeShare" class="icon-btn" aria-label="Close share card">✕</button></div>
       <canvas id="shareCanvas" width="1080" height="1350"></canvas>
       <div class="actions">
         <button id="downloadCardBtn" class="btn primary">⬇️ Download PNG</button>
@@ -347,8 +376,13 @@
     </div>
   </div>
 
+  <input type="file" id="restoreJsonInput" accept=".json,application/json" hidden aria-label="Restore JSON backup" tabindex="-1" />
   <div id="toast" class="toast hidden"></div>
+  <div id="toastLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="roastLive" class="sr-only" aria-live="polite" aria-atomic="true"></div>
   <audio id="player" preload="auto"></audio>
+  <script src="/i18n.js"></script>
+  <script src="/local-engine.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -4,6 +4,8 @@
 
 PaisaRoast is a mobile-first, voice-first Indian expense tracker and spend-roast app. You log what you spend by speaking, typing, tapping a quick-log chip, pasting a UPI/bank SMS, or sharing that SMS from your messages app. It tags each spend as **Need**, **Want**, or **Offer Trap**, checks it against your daily and monthly budget, and answers back with a funny roast in the voice of a **Strict Indian Parent**, a **Sarcastic Best Friend**, or a **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse buy you skip is added to your **Money Saved** counter.
 
+**Live app:** https://paisaroast.onrender.com/
+
 **Hackathon:** Sarvam AI Year-End Hackathon
 **Track:** Resolution 03: Save More Money
 **Repository:** https://github.com/1423pratik/paisaroast
@@ -40,6 +42,14 @@ Roasts, tips and spoken replies are available in **English + 10 Indian languages
 
 Pick a language from the selector in the top bar or in Settings. The choice is saved in your browser.
 
+Selecting **Marathi (मराठी)** or **Hindi (हिन्दी)** translates the whole interface, including navigation, headings, buttons, forms, quick-log chips, settings and empty states. These interface translations are built into the app and work offline. The interface for the other languages remains in English, while their roasts and spoken replies are still translated.
+
+## Accessibility
+
+- **Simple / Large-Text Mode:** turn it on in Settings for larger text, controls at least 48 px tall, higher contrast and a simpler layout. The preference is saved in this browser.
+- **Screen readers:** semantic landmarks, labelled controls and live announcements for roasts, purchase checks and notifications.
+- **Keyboard:** skip to main content, move between expense-entry tabs with the arrow keys, close dialogs with Escape, and follow the visible focus outline.
+
 ## Money Habit Engine
 
 PaisaRoast turns the roast into a daily saving habit. These features run in the browser and do not need additional Sarvam API calls.
@@ -58,6 +68,7 @@ PaisaRoast turns the roast into a daily saving habit. These features run in the 
 - 🎙️ **Voice:** tap the mic and speak. The browser records with MediaRecorder, `/api/stt` sends the audio to Sarvam speech-to-text (converted to 16 kHz WAV), and the transcript is logged automatically.
 - ⌨️ **Type:** write naturally, e.g. `Swiggy 420 biryani 50% off coupon` or `1.5k on shoes`.
 - ⚡ **Quick-log chips:** one tap on **Chai ₹20**, **Auto ₹50**, **Coffee ₹180** or **Swiggy ₹320** logs that everyday spend.
+- ↩️ **Undo:** after logging an expense, tap **Undo** in the notification to remove that entry.
 - 📩 **UPI / bank SMS:** paste any Indian debit SMS. A parser pulls out the amount, merchant (VPA or payee) and category, and ignores credit messages.
 - 📤 **Share a UPI SMS (Web Share Target):** on Android, install PaisaRoast, then share a bank or UPI debit SMS from Messages, GPay or PhonePe and pick **PaisaRoast**. The app opens with the message filled in on the UPI SMS tab (or the Type tab for plain text), so you can check it and tap log. No SMS-read permission is needed. The same works by opening `/?shared_text=<message>`.
 
@@ -70,7 +81,7 @@ PaisaRoast turns the roast into a daily saving habit. These features run in the 
 
 ### Made for phones
 - **1-tap install (PWA):** installable on a phone home screen (manifest, icons, service worker) and opens full screen like an app. On Android Chrome an **Install App** button appears in the top bar and in a banner. On iPhone and iPad, Safari shows a short tip: **Share → Add to Home Screen**.
-- **Privacy badge:** the top of the app shows **100% on-device · zero bank login · no SMS permission**.
+- **Privacy badge:** the top of the app shows **DPDP · On-device data · No bank login · No SMS**.
 - **Clean first visit:** new visitors start with an empty dashboard and a welcome banner offering **Set my budget** or **Load sample data**. Sample data is never added unless you ask for it, and **Reset / Clear demo data** removes only the sample entries.
 
 ### Private and safe to run publicly
@@ -93,6 +104,8 @@ paisaroast/
 ├── public/
 │   ├── index.html     # Mobile-first UI
 │   ├── app.js         # UI logic, localStorage store, recorder, install prompt, share target, canvas share card
+│   ├── i18n.js        # Marathi and Hindi interface translations
+│   ├── local-engine.js # On-device parsing and offline roasts
 │   ├── styles.css
 │   ├── manifest.json  # PWA manifest with Web Share Target
 │   ├── sw.js          # Service worker (app shell cache)
@@ -180,7 +193,9 @@ Editing, tagging, deleting, settings, skips, clearing sample data and deleting a
 
 Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser. PaisaRoast never asks for bank login, SMS access or contacts. The microphone is used only while you tap to speak.
 
-The **Privacy & Data** section supports access and erasure controls in line with India's Digital Personal Data Protection (DPDP) Act: **Export CSV** downloads all logged expenses, **Export JSON** downloads a complete backup (settings, expenses, savings and cooling-off items), and **Wipe All Local Data** asks for confirmation before clearing this browser's local storage. These controls help users manage their data; they are not a certification of legal compliance.
+The **Privacy & Data** section supports access and erasure controls in line with India's Digital Personal Data Protection (DPDP) Act: **Export CSV** downloads all logged expenses, **Export JSON** downloads a complete backup (settings, expenses, savings and cooling-off items), **Restore JSON backup** reads a previously exported backup on your device and, after confirmation, replaces the current browser data. **Wipe All Local Data** asks for confirmation before clearing this browser's local storage. Settings includes a privacy notice and an optional **Local-only mode**. When enabled, expenses, pasted SMS and purchase checks are processed entirely in the browser, and speech uses the device voice. Cloud voice recording is disabled in this mode; type the expense instead. Turning the mode on stops further online processing of your entries.
+
+These controls help users manage their data; they are not a certification of legal compliance.
 
 ## License
 

@@ -11,7 +11,9 @@
   const STORE_KEY = 'paisaroast.v1';
   const PERSONAS_OK = ['parent', 'friend', 'coach'];
   const LANGS = { 'en-IN': 'English', 'hi-IN': 'हिन्दी', 'mr-IN': 'मराठी', 'ta-IN': 'தமிழ்', 'te-IN': 'తెలుగు', 'kn-IN': 'ಕನ್ನಡ', 'bn-IN': 'বাংলা', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
-  const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 25000, savingsGoalName: 'Emergency Fund' };
+  const DEFAULT_SETTINGS = { monthlyBudget: 15000, persona: 'parent', language: 'en-IN', name: '', savingsGoal: 25000, savingsGoalName: 'Emergency Fund', simpleMode: false, localOnly: false };
+  const tr = (text) => window.PaisaI18n ? window.PaisaI18n.t(text) : text;
+  const isLocalOnly = () => !!loadLocal().settings.localOnly;
 
   function emptyLocal() {
     const d = { version: 1, settings: { ...DEFAULT_SETTINGS }, expenses: [], savedItems: [], coolingOff: [], demo: false, onboarded: false };
@@ -30,6 +32,8 @@
     if (Number(st.monthlyBudget) > 0) d.settings.monthlyBudget = Math.round(Number(st.monthlyBudget) * 100) / 100;
     if (PERSONAS_OK.includes(st.persona)) d.settings.persona = st.persona;
     if (LANGS[st.language]) d.settings.language = st.language;
+    d.settings.simpleMode = st.simpleMode === true;
+    d.settings.localOnly = st.localOnly === true;
     if (typeof st.name === 'string') d.settings.name = st.name.slice(0, 40);
     if (Number(st.savingsGoal) > 0) d.settings.savingsGoal = Math.round(Number(st.savingsGoal) * 100) / 100;
     if (typeof st.savingsGoalName === 'string' && st.savingsGoalName.trim()) d.settings.savingsGoalName = st.savingsGoalName.trim().slice(0, 60);
@@ -167,15 +171,140 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let toastTimer;
+  let undoExpenseId = null;
+  function announce(id, message) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = '';
+    setTimeout(() => { el.textContent = tr(message); }, 30);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').classList.add('hidden');
+    undoExpenseId = null;
+  }
+  function scheduleToast(ms) {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      const t = $('toast');
+      if (undoExpenseId && (t.matches(':hover') || t.contains(document.activeElement))) {
+        scheduleToast(2000);
+        return;
+      }
+      hideToast();
+    }, ms);
+  }
   function toast(msg, ms = 2800) {
     const t = $('toast');
+    undoExpenseId = null;
+    t.classList.remove('with-action');
     t.textContent = msg;
     t.classList.remove('hidden');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+    announce('toastLive', msg);
+    scheduleToast(ms);
+  }
+  function showUndo(e) {
+    const t = $('toast');
+    const message = 'Added ' + inr(e.amount) + ' · ' + expenseName(e);
+    t.textContent = '';
+    const label = document.createElement('span');
+    label.textContent = message;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'undoExpenseBtn';
+    button.className = 'undo-btn';
+    button.textContent = 'Undo';
+    button.setAttribute('aria-label', 'Undo last expense');
+    button.addEventListener('click', () => undoExpense(e.id));
+    t.append(label, button);
+    t.classList.add('with-action');
+    t.classList.remove('hidden');
+    undoExpenseId = e.id;
+    announce('toastLive', tr(message) + '. ' + tr('Undo'));
+    if (window.PaisaI18n) window.PaisaI18n.apply();
+    scheduleToast(10000);
+  }
+  function undoExpense(id) {
+    const d = loadLocal();
+    d.expenses = d.expenses.filter((e) => String(e.id) !== String(id));
+    saveLocal(d);
+    if (state.lastExpense && String(state.lastExpense.id) === String(id)) {
+      state.lastExpense = null;
+      $('roastCard').classList.add('hidden');
+      ['roastAmount', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'roastLive'].forEach((key) => { $(key).textContent = ''; });
+    }
+    stopAudio();
+    if (editingExpenseId != null && String(editingExpenseId) === String(id)) closeEditExpense();
+    refresh();
+    toast('Expense removed');
+  }
+
+  function localExpense(text, source, extra = {}) {
+    const d = loadLocal();
+    const summary = computeSummary(d);
+    let parsed = null;
+    if (source === 'sms') {
+      parsed = window.PaisaLocal.parseSms(text);
+      if (!parsed) throw new Error('Could not find a debit amount in that message.');
+      if (parsed.credit) throw new Error('That looks like a credit message. PaisaRoast logs spends only.');
+    }
+    const normalized = String(text).replace(/[०-९]/g, (c) => String('०१२३४५६७८९'.indexOf(c)));
+    const a = window.PaisaLocal.fallbackExpenseAnalysis({ text: normalized, parsed, summary, persona: d.settings.persona });
+    if (parsed) a.amount = parsed.amount;
+    if (extra.price) a.amount = r2(extra.price);
+    if (extra.item) { a.item = String(extra.item).slice(0, 60); a.merchant = String(extra.item).slice(0, 40); }
+    if (!(a.amount > 0)) throw new Error('Could not find an amount. Enter the item and amount, for example "Chai 20".');
+    const expense = {
+      id: uid(), date: istStamp(), amount: r2(a.amount), merchant: a.merchant, item: a.item,
+      category: a.category, verdict: a.verdict, roast: a.roast, tip: a.tip,
+      note: String(text).slice(0, 300), source, persona: d.settings.persona, engine: 'local'
+    };
+    localizeOnDevice(expense, d.settings.language);
+    return { expense, summary, engine: 'local', persona: d.settings.persona, localization: { ok: true } };
+  }
+
+  function localizeOnDevice(obj, lang) {
+    if (lang !== 'mr-IN' && lang !== 'hi-IN') return;
+    const mr = lang === 'mr-IN';
+    const amount = inr(obj.amount || obj.price);
+    const item = obj.item || '';
+    if (obj.verdict === 'NEED') {
+      obj.roastLocal = mr ? item + ' साठी ' + amount + ' हा आवश्यक खर्च दिसतो. पुढील खर्चही बजेटमध्ये ठेवा.' : item + ' पर ' + amount + ' ज़रूरी खर्च लगता है। आगे भी खर्च बजट में रखें।';
+      obj.tipLocal = mr ? 'महिन्याच्या सुरुवातीला आवश्यक खर्चाचे नियोजन करा.' : 'महीने की शुरुआत में ज़रूरी खर्चों की योजना बनाएँ।';
+    } else {
+      obj.roastLocal = mr ? item + ' साठी ' + amount + '? पुढच्या वेळी खरेदी करण्यापूर्वी 24 तास विचार करा.' : item + ' पर ' + amount + '? अगली बार खरीदने से पहले 24 घंटे सोचें।';
+      obj.tipLocal = mr ? 'मजेसाठी आठवड्याचे बजेट ठरवा आणि अनावश्यक खरेदी टाळा.' : 'मनोरंजन के लिए साप्ताहिक बजट तय करें और गैर-ज़रूरी खरीदारी टालें।';
+    }
+    if ('alternative' in obj) obj.alternativeLocal = obj.decision === 'SKIP' ? (mr ? 'ही खरेदी टाळल्यास ' + amount + ' वाचतील.' : 'यह खरीदारी टालने से ' + amount + ' बचेंगे।') : '';
+  }
+
+  function localApi(path, body = {}) {
+    if (path === '/api/log-expense') return localExpense(String(body.text || '').trim().slice(0, 1000), body.source || 'text');
+    if (path === '/api/bought-anyway') return localExpense(String(body.item || '') + ' ' + body.price + ' ' + (body.reason || ''), 'text', { price: Number(body.price), item: body.item });
+    if (path === '/api/parse-sms') {
+      const parsed = window.PaisaLocal.parseSms(body.text);
+      if (!parsed) throw new Error('Could not find a debit amount in that message.');
+      if (parsed.credit) throw new Error('That looks like a credit message. PaisaRoast logs spends only.');
+      return { parsed };
+    }
+    if (path === '/api/should-i-buy') {
+      const d = loadLocal();
+      const item = String(body.item || '').slice(0, 120);
+      const price = Number(body.price);
+      const reason = String(body.reason || '').slice(0, 200);
+      const check = { id: uid(), item, price, reason, ...window.PaisaLocal.checkPurchase({ item, price, reason, summary: computeSummary(d), persona: d.settings.persona }), persona: d.settings.persona, date: istStamp() };
+      localizeOnDevice(check, d.settings.language);
+      return { check, engine: 'local' };
+    }
+    if (path === '/api/translate') {
+      const texts = body.texts || [];
+      return { translations: texts, engine: 'local' };
+    }
+    throw new Error('Local-only mode is on');
   }
 
   async function api(path, opts = {}) {
+    if (isLocalOnly() && opts.method && opts.method !== 'GET') return localApi(path, opts.body);
     const res = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}, ...opts, body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body });
     let data = null;
     try { data = await res.json(); } catch (_) { data = {}; }
@@ -245,7 +374,7 @@
 
     // skips
     $('skipsBlock').classList.toggle('hidden', !data.skips.length);
-    $('skipList').innerHTML = data.skips.map((k) => '<li class="item" data-id="' + esc(k.id) + '"><div class="emoji">✅</div><div><div class="t">' + esc(k.item) + '</div><div class="m">' + esc(k.reason || 'Skipped impulse buy') + (k.demo ? ' · sample' : '') + '</div></div><div class="amt" style="color:var(--saved)">+' + inr(k.amount) + '</div><button class="del del-skip" title="Remove">🗑️</button></li>').join('');
+    $('skipList').innerHTML = data.skips.map((k) => '<li class="item" data-id="' + esc(k.id) + '"><div class="emoji">✅</div><div><div class="t">' + esc(k.item) + '</div><div class="m">' + esc(k.reason || 'Skipped impulse buy') + (k.demo ? ' · sample' : '') + '</div></div><div class="amt" style="color:var(--saved)">+' + inr(k.amount) + '</div><button type="button" class="del del-skip" title="Remove" aria-label="Remove saved item">🗑️</button></li>').join('');
 
     $('demoBanner').classList.toggle('hidden', !data.demo);
     $('welcomeBanner').classList.toggle('hidden', !!data.onboarded || !!data.demo || data.expenses.length > 0 || data.skips.length > 0);
@@ -253,10 +382,25 @@
     $('personaChip').textContent = PERSONA_LABEL[data.settings.persona] || PERSONA_LABEL.parent;
     $('langSelect').value = data.settings.language;
     $('langSelect2').value = data.settings.language;
-    document.querySelectorAll('.persona-opt').forEach((b) => b.classList.toggle('on', b.dataset.persona === data.settings.persona));
+    document.querySelectorAll('.persona-opt').forEach((b) => {
+      b.classList.toggle('on', b.dataset.persona === data.settings.persona);
+      b.setAttribute('aria-pressed', String(b.dataset.persona === data.settings.persona));
+    });
+    document.body.classList.toggle('simple-mode', !!data.settings.simpleMode);
+    $('simpleModeToggle').checked = !!data.settings.simpleMode;
+    $('localOnlyToggle').checked = !!data.settings.localOnly;
+    if (data.settings.localOnly) {
+      $('micStatus').textContent = 'Local-only mode is on. Type your expense below; your entry stays in this browser.';
+      $('engineBanner').classList.add('hidden');
+    } else if ($('micStatus').dataset.localOnly === 'true') {
+      $('micStatus').textContent = 'Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"';
+    }
+    $('micStatus').dataset.localOnly = String(!!data.settings.localOnly);
+    if (window.PaisaI18n) window.PaisaI18n.setLanguage(data.settings.language);
   }
 
   function engineNote(engine, note, code) {
+    if (engine === 'local') return 'Processed on this device';
     if (engine === 'sarvam') return 'Analysed by Sarvam LLM';
     if (code === 'rate_limited') return 'Offline roast engine (demo AI limit reached for now, try again later)';
     if (code === 'insufficient_quota_error') return 'Offline roast engine (Sarvam API: no credits available on this key)';
@@ -268,6 +412,11 @@
       const h = await api('/api/health');
       state.health = h;
       const banner = $('engineBanner');
+      if (isLocalOnly()) {
+        banner.classList.add('hidden');
+        $('healthInfo').textContent = 'Local-only mode is on';
+        return;
+      }
       const le = h.sarvam.lastError;
       if (!h.sarvam.configured) {
         banner.textContent = '⚠️ SARVAM_API_KEY is not set on the server. Running with the built-in offline roast engine.';
@@ -284,13 +433,17 @@
 
   // ------------------------------------------------------------------ audio
   let currentAudioUrl = null;
+  let audioGeneration = 0;
   async function speak(text, btn, persona) {
     if (!text) return;
     const lang = settings().language || 'en-IN';
+    if (isLocalOnly()) { browserSpeak(text, lang); return; }
+    const audioRun = ++audioGeneration;
     const old = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Loading voice…'; }
     try {
       const r = await api('/api/tts', { method: 'POST', body: { text, language: lang, persona: persona || settings().persona } });
+      if (audioRun !== audioGeneration || isLocalOnly()) return;
       const player = $('player');
       if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
       const bin = atob(r.audio);
@@ -300,7 +453,7 @@
       player.src = currentAudioUrl;
       await player.play();
     } catch (e) {
-      browserSpeak(text, lang);
+      if (audioRun === audioGeneration) browserSpeak(text, lang);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = old; }
     }
@@ -321,6 +474,7 @@
   // ------------------------------------------------------------------ translation
   async function localizeText(texts, lang) {
     if (!lang || lang === 'en-IN') return texts;
+    if (isLocalOnly()) return texts;
     try {
       const r = await api('/api/translate', { method: 'POST', body: { texts, target: lang, source: 'en-IN' } });
       return r.translations;
@@ -345,7 +499,8 @@
     $('roastTip').classList.toggle('hidden', !(e.tipLocal || e.tip));
     document.querySelectorAll('.tag-btn').forEach((b) => b.classList.toggle('on', b.dataset.verdict === e.verdict));
     $('roastEngine').textContent = engineNote(resp.engine, resp.engineNote, resp.engineCode) + (resp.localization && !resp.localization.ok ? ' · translation unavailable' : '');
-    $('roastCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    announce('roastLive', $('roastAmount').textContent + '. ' + $('roastText').textContent + ' ' + $('roastTip').textContent);
+    $('roastCard').scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     speak(e.roastLocal || e.roast, $('playRoastBtn'), resp.persona);
   }
 
@@ -365,7 +520,7 @@
       saveLocal(d);
       refresh();
       showExpense(resp);
-      $('toast').classList.add('hidden');
+      showUndo(resp.expense);
       refreshHealth();
     } catch (e) {
       toast(e.message, 4000);
@@ -380,6 +535,12 @@
   }
 
   async function startRecording() {
+    if (isLocalOnly()) {
+      toast('Local-only mode is on. Type your expense below; your entry stays in this browser.', 4500);
+      selectTab('text');
+      $('textInput').focus();
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       return startBrowserRecognition();
     }
@@ -416,6 +577,11 @@
         refreshHealth();
       }
     };
+    if (isLocalOnly()) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    rec.stream = stream;
     rec.start();
     state.recording = rec;
     $('micBtn').classList.add('recording');
@@ -427,7 +593,7 @@
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast('Voice recording is not supported in this browser. Please type it.'); return; }
     const rec = new SR();
-    rec.lang = 'en-IN';
+    rec.lang = LANG_TTS[settings().language] || 'en-IN';
     rec.onresult = (ev) => { const t = ev.results[0][0].transcript; $('voiceText').value = t; logExpense(t, 'voice'); };
     rec.onerror = () => { $('micBtn').classList.remove('recording'); toast('Could not hear you. Try again.'); };
     rec.onend = () => $('micBtn').classList.remove('recording');
@@ -453,7 +619,8 @@
     $('skippedBtn').textContent = 'Skipped it — Add to Saved 🎉';
     $('coolOffBtn').textContent = 'Cool Off for 24h ⏳';
     $('buyEngine').textContent = engineNote(resp.engine, resp.engineNote, resp.engineCode);
-    $('buyResult').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    announce('roastLive', $('buyBadge').textContent + '. ' + $('buyMeta').textContent + '. ' + $('buyRoast').textContent);
+    $('buyResult').scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     speak(c.roastLocal || c.roast, $('playBuyBtn'), c.persona);
   }
 
@@ -587,7 +754,12 @@
 
   // ------------------------------------------------------------------ shared UPI SMS (Web Share Target)
   function selectTab(name) {
-    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === name));
+    document.querySelectorAll('.tab').forEach((x) => {
+      const active = x.dataset.tab === name;
+      x.classList.toggle('active', active);
+      x.setAttribute('aria-selected', String(active));
+      x.tabIndex = active ? 0 : -1;
+    });
     ['voice', 'text', 'sms'].forEach((k) => $('panel-' + k).classList.toggle('hidden', k !== name));
   }
   function looksLikeSms(text) {
@@ -873,6 +1045,7 @@
   }
 
   function stopAudio() {
+    audioGeneration++;
     try {
       const p = $('player');
       p.pause();
@@ -884,7 +1057,13 @@
   }
 
   function wipeAllData() {
-    if (!confirm('Wipe all local data? This permanently deletes your expenses, savings, cooling-off items and settings from this browser. Export a backup first if you want to keep a copy.')) return;
+    const wipeLang = loadLocal().settings.language;
+    const wipeQuestion = wipeLang === 'mr-IN'
+      ? 'डिव्हाइसवरील सर्व डेटा हटवायचा? या ब्राउझरमधील तुमचे खर्च, बचत, थांबवलेल्या खरेदी आणि सेटिंग्ज कायमचे हटवले जातील. प्रत ठेवायची असल्यास आधी बॅकअप डाउनलोड करा.'
+      : wipeLang === 'hi-IN'
+        ? 'डिवाइस का सारा डेटा हटाएँ? इस ब्राउज़र से आपके खर्च, बचत, रोकी गई खरीदारियाँ और सेटिंग्स हमेशा के लिए हट जाएँगी। कॉपी रखनी हो तो पहले बैकअप डाउनलोड करें।'
+        : 'Wipe all local data? This permanently deletes your expenses, savings, cooling-off items and settings from this browser. Export a backup first if you want to keep a copy.';
+    if (!confirm(wipeQuestion)) return;
     try {
       localStorage.clear();
       sessionStorage.clear();
@@ -899,6 +1078,7 @@
 
   function resetTransientUI() {
     dataGeneration++;
+    hideToast();
     state.lastExpense = null;
     state.lastCheck = null;
     state.shareTarget = null;
@@ -1004,6 +1184,7 @@
       } else if (action !== 'remove') return;
       saveLocal(d);
       refresh();
+      if (action === 'buy') { showUndo(d.expenses[d.expenses.length - 1]); return; }
       toast(action === 'drop' ? '🎉 ' + inr(c.amount) + ' added to Money Saved' : action === 'buy' ? 'Purchase added to your expenses' : 'Removed from the Cooling-Off Vault');
     });
 
@@ -1084,6 +1265,212 @@
     ];
     for (const [cat, re] of rules) if (re.test(String(text || ''))) return cat;
     return 'Shopping';
+  }
+
+  function scrollBehavior() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  function validateBackup(input) {
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    const fail = () => { throw new Error('Invalid backup'); };
+    if (!isObj(input)) fail();
+    let raw = input;
+    if ('data' in input || 'app' in input) {
+      if (input.app !== 'PaisaRoast' || !isObj(input.data)) fail();
+      if (input.storageKey && input.storageKey !== STORE_KEY) fail();
+      raw = input.data;
+    }
+    if (!isObj(raw) || !isObj(raw.settings) || !Array.isArray(raw.expenses)) fail();
+    if (raw.version != null && raw.version !== 1) fail();
+    const st = raw.settings;
+    const number = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 1e9;
+    if (st.monthlyBudget != null && !number(st.monthlyBudget)) fail();
+    if (st.savingsGoal != null && !number(st.savingsGoal)) fail();
+    if (st.language != null && !Object.prototype.hasOwnProperty.call(LANGS, st.language)) fail();
+    if (st.persona != null && !PERSONAS_OK.includes(st.persona)) fail();
+
+    const saved = raw.savedItems !== undefined ? raw.savedItems : (raw.skips !== undefined ? raw.skips : []);
+    const cooling = raw.coolingOff !== undefined ? raw.coolingOff : [];
+    const cleanList = (list, kind) => {
+      if (!Array.isArray(list) || list.length > 20000) fail();
+      const ids = new Set();
+      return list.map((entry) => {
+        if (!isObj(entry)) fail();
+        if (!((typeof entry.id === 'string' && entry.id) || (typeof entry.id === 'number' && Number.isFinite(entry.id)))) fail();
+        const id = String(entry.id);
+        if (ids.has(id) || !number(entry.amount)) fail();
+        ids.add(id);
+        if (typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?/.test(entry.date)) fail();
+        const out = { id, date: entry.date, amount: r2(entry.amount) };
+        const fields = ['item', 'merchant', 'category', 'roast', 'tip', 'note', 'reason', 'roastLocal', 'tipLocal', 'source', 'persona', 'engine'];
+        for (const f of fields) {
+          if (entry[f] == null) continue;
+          if (typeof entry[f] !== 'string') fail();
+          out[f] = entry[f].slice(0, 4000);
+        }
+        if (entry.demo != null) out.demo = entry.demo === true;
+        if (kind === 'expense') {
+          out.verdict = ['NEED', 'WANT', 'OFFER_TRAP'].includes(entry.verdict) ? entry.verdict : 'WANT';
+          if (entry.recurring != null) out.recurring = entry.recurring === true;
+        }
+        if (kind === 'cooling') {
+          if (!Number.isFinite(Number(entry.readyAt)) || Number(entry.readyAt) <= 0) fail();
+          out.readyAt = Number(entry.readyAt);
+          if (entry.createdAt != null && Number.isFinite(Number(entry.createdAt))) out.createdAt = Number(entry.createdAt);
+        }
+        return out;
+      });
+    };
+    const clean = {
+      version: 1, settings: { ...st },
+      expenses: cleanList(raw.expenses, 'expense'),
+      savedItems: cleanList(saved, 'saved'),
+      coolingOff: cleanList(cooling, 'cooling'),
+      demo: raw.demo === true,
+      onboarded: raw.onboarded == null ? true : raw.onboarded === true
+    };
+    return normalizeLocal(clean);
+  }
+
+  async function restoreBackup(file) {
+    if (!file) return;
+    let restored;
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Backup too large');
+      restored = validateBackup(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+    } catch (_) {
+      toast('Could not restore this file. Choose a valid PaisaRoast JSON backup. Your current data has not changed.', 6000);
+      return;
+    }
+    const lang = loadLocal().settings.language;
+    const question = lang === 'mr-IN'
+      ? 'हा बॅकअप पुनर्संचयित करायचा? या ब्राउझरमधील सध्याचा डेटा बदलला जाईल.'
+      : lang === 'hi-IN'
+        ? 'यह बैकअप पुनर्स्थापित करें? इस ब्राउज़र का मौजूदा डेटा बदल जाएगा।'
+        : 'Restore this backup? It will replace the data currently in this browser.';
+    if (!confirm(question)) return;
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(restored));
+      memoryStore = null;
+    } catch (_) {
+      toast('Could not save the backup in this browser. Your current data has not changed.', 6000);
+      return;
+    }
+    resetTransientUI();
+    refresh();
+    refreshHealth();
+    toast('Backup restored', 4000);
+  }
+
+  function bindAccessibilityAndBackup() {
+    document.querySelector('.skip-link').addEventListener('click', (e) => {
+      e.preventDefault();
+      $('mainContent').focus();
+      $('mainContent').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    });
+
+    const preference = (id, key, label) => {
+      $(id).addEventListener('change', () => {
+        const d = loadLocal();
+        d.settings[key] = $(id).checked;
+        saveLocal(d);
+        if (key === 'localOnly' && d.settings.localOnly) {
+          stopAudio();
+          if (state.recording) {
+            const rec = state.recording;
+            try {
+              if (rec.stream) {
+                rec.onstop = null;
+                rec.stream.getTracks().forEach((t) => t.stop());
+                rec.stop();
+              } else if (rec.abort) rec.abort();
+            } catch (_) {}
+            state.recording = null;
+            $('micBtn').classList.remove('recording');
+          }
+        }
+        refresh();
+        if (key === 'localOnly') refreshHealth();
+        toast(memoryStore ? 'Browser storage is unavailable; changes are only kept until you close this page.' : label + (d.settings[key] ? ' is on' : ' is off'));
+      });
+    };
+    preference('simpleModeToggle', 'simpleMode', 'Simple / Large-Text Mode');
+    preference('localOnlyToggle', 'localOnly', 'Local-only mode');
+
+    $('settingsExportJsonBtn').addEventListener('click', exportJson);
+    ['restoreJsonBtn', 'settingsRestoreJsonBtn'].forEach((id) => $(id).addEventListener('click', () => $('restoreJsonInput').click()));
+    $('restoreJsonInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      await restoreBackup(file);
+    });
+
+    const tabs = [...document.querySelectorAll('.tab')];
+    tabs.forEach((tab, index) => tab.addEventListener('keydown', (e) => {
+      let next = -1;
+      if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tabs.length - 1;
+      if (next < 0) return;
+      e.preventDefault();
+      selectTab(tabs[next].dataset.tab);
+      tabs[next].focus();
+    }));
+
+    const mic = $('micBtn');
+    const syncMic = () => {
+      const recording = mic.classList.contains('recording');
+      mic.setAttribute('aria-pressed', String(recording));
+      mic.setAttribute('aria-label', recording ? 'Stop recording' : 'Tap to speak');
+      if (window.PaisaI18n) window.PaisaI18n.apply();
+    };
+    new MutationObserver(syncMic).observe(mic, { attributes: true, attributeFilter: ['class'] });
+
+    const dialogs = ['settingsSheet', 'editExpenseModal', 'shareModal'].map($);
+    let activeDialog = null;
+    let returnFocus = null;
+    const focusable = (dialog) => [...dialog.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0);
+    const syncDialogs = () => {
+      const open = dialogs.filter((d) => !d.classList.contains('hidden'));
+      const next = open[open.length - 1] || null;
+      if (next === activeDialog) return;
+      const previous = activeDialog;
+      if (!previous && next) returnFocus = document.activeElement;
+      activeDialog = next;
+      document.querySelector('.app').inert = !!next;
+      dialogs.forEach((d) => { d.inert = !!next && d !== next; });
+      if (next) {
+        if (!next.contains(document.activeElement)) {
+          const first = focusable(next)[0];
+          if (first) first.focus({ preventScroll: true });
+        }
+      } else if (previous) {
+        if (returnFocus && document.contains(returnFocus) && returnFocus.getClientRects().length) returnFocus.focus({ preventScroll: true });
+        returnFocus = null;
+      }
+    };
+    const observer = new MutationObserver(syncDialogs);
+    dialogs.forEach((d) => observer.observe(d, { attributes: true, attributeFilter: ['class'] }));
+    document.addEventListener('keydown', (e) => {
+      if (!activeDialog) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (activeDialog.id === 'editExpenseModal') closeEditExpense();
+        else activeDialog.classList.add('hidden');
+        return;
+      }
+      if (e.key === 'Tab') {
+        const items = focusable(activeDialog);
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0], last = items[items.length - 1];
+        if (!activeDialog.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
   }
 
   // ------------------------------------------------------------------ events
@@ -1217,6 +1604,7 @@
         refresh();
         if (state.lastCheck === c) $('buyResult').classList.add('hidden');
         showExpense({ expense: r.expense, persona: settings().persona, engine: r.engine, engineNote: r.engineNote, localization: r.localization });
+        showUndo(r.expense);
       } catch (err) {
         if (generation !== dataGeneration) return;
         c.decisionMade = null;
@@ -1336,6 +1724,7 @@
       $('settingsGoalTarget').value = '';
     };
     bindHabits();
+    bindAccessibilityAndBackup();
 
     // share modal
     $('closeShare').addEventListener('click', () => $('shareModal').classList.add('hidden'));
