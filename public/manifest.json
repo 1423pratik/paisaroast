@@ -1,7 +1,7 @@
 {
-  "name": "PaisaRoast: Indian Expense Tracker & Spend-Roast Agent",
+  "name": "PaisaRoast: Voice-first Money-Saving Habits",
   "short_name": "PaisaRoast",
-  "description": "Voice-first Indian expense tracker that roasts bad spending and helps you save more money.",
+  "description": "Log expenses by voice in your own language, stay within your daily budget, and build saving habits.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,8 +1,8 @@
 # PaisaRoast 🔥
 
-**Track. Get roasted. Save more.**
+**Track spending. Build saving habits.**
 
-PaisaRoast is a mobile-first, voice-first Indian expense tracker and spend-roast app. You log what you spend by speaking, typing, tapping a quick-log chip, pasting a UPI/bank SMS, or sharing that SMS from your messages app. It tags each spend as **Need**, **Want**, or **Offer Trap**, checks it against your daily and monthly budget, and answers back with a funny roast in the voice of a **Strict Indian Parent**, a **Sarcastic Best Friend**, or a **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse buy you skip is added to your **Money Saved** counter.
+PaisaRoast is a mobile-first, voice-first Indian money-saving app. In about two seconds, you log what you spent in your own language by speaking, typing, tapping a quick-add button, pasting a UPI/bank SMS, or sharing that SMS from your messages app. It tags each expense as **Need**, **Want**, or **Offer Trap**, shows how it fits into your daily and monthly budget, and gives you a witty, memorable tip to help you pause and save. You can choose the tone of these tips: **Strict Indian Parent**, **Sarcastic Best Friend**, or **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse purchase you skip is added to your **Money Saved** counter.
 
 **Live app:** https://paisaroast.onrender.com/
 
@@ -10,26 +10,33 @@ PaisaRoast is a mobile-first, voice-first Indian expense tracker and spend-roast
 **Track:** Resolution 03: Save More Money
 **Repository:** https://github.com/1423pratik/paisaroast
 
+## Using PaisaRoast
+
+- **Home:** see how much is safe to spend today, what you spent today and what remains this month. Log an expense, read the feedback and review your three most recent expenses.
+- **Check:** see how a planned purchase affects your budget, then skip it and save the money or pause it for 24 hours.
+- **Insights:** track savings and goals, spending patterns, recurring expenses, habit tips and your full expense history.
+- **More:** change language, Simple Mode, feedback style, budget and savings goal, privacy settings, backups, sample data and app installation.
+
 ## Why
 
-Most people in India pay by UPI many times a day, almost always from their phone, and lose track of small spends. Sales, coupons and late-night food offers quietly eat the monthly budget. Most budgeting apps fail because typing every spend is boring and linking a bank account or reading SMS feels invasive. PaisaRoast makes tracking take two seconds on a phone, needs no bank login and no SMS permission, and makes saving feel like a game: the roast is the hook, and the budget maths underneath is real and useful every day.
+Most people in India pay by UPI many times a day, almost always from their phone, and lose track of small spends. Sales, coupons and late-night food offers quietly eat the monthly budget. Most budgeting apps fail because typing every spend is boring and linking a bank account or reading SMS feels invasive. PaisaRoast makes tracking take two seconds on a phone, needs no bank login and no SMS permission, and helps you build a daily saving habit with practical budget information.
 
 ## Sarvam AI products used
 
 | Sarvam product | Model | Used for |
 | --- | --- | --- |
 | Speech-to-Text (Saaras) | `saaras:v4` | Voice expense logging. Detects the spoken language automatically, including English, Hinglish and Indian languages |
-| Chat LLM | `sarvam-105b` | Extracts amount, merchant and category; decides Need / Want / Offer Trap; writes the persona roast and tip; gives BUY / SKIP verdicts |
-| Text-to-Speech (Bulbul) | `bulbul:v3` | Speaks the roast aloud in the selected language, with a different speaker per persona |
-| Translate (Mayura) | `mayura:v1` | Translates roasts, tips and verdicts into the 10 Indian languages below, which Bulbul then speaks |
+| Chat LLM | `sarvam-105b` | Extracts amount, merchant and category; decides Need / Want / Offer Trap; writes feedback in your chosen tone and a tip; gives BUY / SKIP verdicts |
+| Text-to-Speech (Bulbul) | `bulbul:v3` | Speaks the feedback aloud in the selected language, with a different speaker per persona |
+| Translate (Mayura) | `mayura:v1` | Translates feedback, tips and verdicts into the 10 Indian languages below, which Bulbul then speaks |
 
 > Model names follow the current Sarvam API. `sarvam-m`, `bulbul:v2` and `saarika:v2.5` are deprecated on the API, so the app uses their current replacements. Each model can be overridden with the `SARVAM_*_MODEL` environment variables.
 
-If Sarvam is unreachable, the key has no credits, or a rate limit is reached, the app keeps working with a built-in offline parser and roast engine, and the device voice for speech. The UI shows which engine produced each roast.
+If Sarvam is unreachable, the key has no credits, or a rate limit is reached, the app keeps working with a built-in offline parser and guidance engine, and the device voice for speech. The UI shows which engine produced each response.
 
 ## Languages
 
-Roasts, tips and spoken replies are available in **English + 10 Indian languages**:
+Feedback, tips and spoken replies are available in **English + 10 Indian languages**:
 
 | Language | Code | Language | Code |
 | --- | --- | --- | --- |
@@ -40,21 +47,21 @@ Roasts, tips and spoken replies are available in **English + 10 Indian languages
 | Telugu (తెలుగు) | `te-IN` | Punjabi (ਪੰਜਾਬੀ) | `pa-IN` |
 | | | Odia (ଓଡ଼ିଆ) | `od-IN` |
 
-Pick a language from the selector in the top bar or in Settings. The choice is saved in your browser.
+Pick a language from the **Language** selector at the top of the app or in **More**. The choice is saved in your browser.
 
-Selecting **Marathi (मराठी)** or **Hindi (हिन्दी)** translates the whole interface, including navigation, headings, buttons, forms, quick-log chips, settings and empty states. These interface translations are built into the app and work offline. The interface for the other languages remains in English, while their roasts and spoken replies are still translated.
+Selecting **Marathi (मराठी)** or **Hindi (हिन्दी)** translates the whole interface, including navigation, headings, buttons, forms, quick-log chips, settings and empty states. These interface translations are built into the app and work offline. The interface for the other languages remains in English, while their feedback and spoken replies are still translated.
 
 ## Accessibility
 
-- **Simple / Large-Text Mode:** turn it on in Settings for larger text, controls at least 48 px tall, higher contrast and a simpler layout. The preference is saved in this browser.
-- **Screen readers:** semantic landmarks, labelled controls and live announcements for roasts, purchase checks and notifications.
-- **Keyboard:** skip to main content, move between expense-entry tabs with the arrow keys, close dialogs with Escape, and follow the visible focus outline.
+- **Simple / Large-Text Mode:** turn it on in **More** for larger text, controls at least 48 px tall, higher contrast and a simpler layout. The preference is saved in this browser.
+- **Screen readers:** semantic landmarks, labelled controls and live announcements for spending feedback, purchase checks and notifications.
+- **Keyboard:** skip to main content, move between the main tabs and expense-entry tabs with the arrow keys, close dialogs with Escape, and follow the visible focus outline.
 
 ## Money Habit Engine
 
-PaisaRoast turns the roast into a daily saving habit. These features run in the browser and do not need additional Sarvam API calls.
+PaisaRoast turns everyday expense tracking into a daily saving habit. These features run in the browser and do not need additional Sarvam API calls.
 
-- **Budget and savings goal:** set a monthly budget (default ₹15,000) and a named savings goal, such as an Emergency Fund of ₹25,000. **Daily Safe-to-Spend** divides the remaining monthly budget by the days left in the month, including today (IST). Progress bars show budget usage and progress toward the goal, alongside spending by category.
+- **Budget and savings goal:** set a monthly budget (default ₹15,000) and a named savings goal, such as an Emergency Fund of ₹25,000. **Safe to spend today** takes the monthly budget remaining before today, divides it by the days left in the month, including today (IST), and subtracts what you have spent today. Progress bars show budget usage and progress toward the goal, alongside spending by category.
 - **Skipped It — Saved:** after a "Should I buy this?" check, mark the purchase as skipped to add it to Money Saved and build a saving streak based on consecutive days with a skipped purchase.
 - **24-Hour Cooling-Off Vault:** park an impulse purchase with a countdown. When you decide, mark it as **Dropped it (Saved!)** to add it to your savings, **Bought it** to log an expense, or **Remove** to discard it.
 - **Recurring Silent Leaks:** mark subscriptions, bills and autopays as **Monthly Recurring** when logging or editing an expense. See the fixed monthly burn and annualized cost, and stop tracking payments you no longer want to monitor.
@@ -73,21 +80,21 @@ PaisaRoast turns the roast into a daily saving habit. These features run in the 
 - 📤 **Share a UPI SMS (Web Share Target):** on Android, install PaisaRoast, then share a bank or UPI debit SMS from Messages, GPay or PhonePe and pick **PaisaRoast**. The app opens with the message filled in on the UPI SMS tab (or the Type tab for plain text), so you can check it and tap log. No SMS-read permission is needed. The same works by opening `/?shared_text=<message>`.
 
 ### Understand and control spending
-- **Smart categorisation and roasts:** Need / Want / Offer Trap verdict, category, persona roast and a practical saving tip. You can correct the tag with one tap.
-- **"Should I buy this?" guard:** enter an item, price and reason. The app works out what share of your remaining monthly budget the price is and how many days of daily budget it uses, then gives a BUY / SKIP verdict with a roast. **Skipped it — Add to Saved 🎉** adds the amount to Money Saved. **Cool Off for 24h ⏳** parks it in the Cooling-Off Vault. **I bought it anyway** logs it as an expense.
-- **Daily dashboard:** safe-to-spend today, daily limit, spent today and this month, left this month, Money Saved, month-used ring, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, recent expenses with edit, delete and share, and smart skips.
+- **Smart categorisation and feedback:** Need / Want / Offer Trap verdict, category, feedback in your chosen tone and a practical saving tip. You can correct the tag with one tap.
+- **"Should I buy this?" guard:** enter an item, price and reason. The app works out what share of your remaining monthly budget the price is and how many days of daily budget it uses, then gives a BUY / SKIP verdict with a helpful tip. **Skip & save 🎉** adds the amount to Money Saved. **Cool Off for 24h ⏳** parks it in the Cooling-Off Vault. **I bought it anyway** logs it as an expense.
+- **Daily dashboard:** safe-to-spend today, spent today, left this month, Money Saved, Need vs Want vs Offer Trap split, last 7 days chart, category breakdown, expense history with edit, delete and share, and smart skips.
 - **Budget settings:** editable monthly budget. The daily safe-to-spend limit is the budget left before today divided by the days left in the month.
-- **Shareable Spend Roast Card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the roast quote and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
+- **Shareable spending card:** a 1080×1350 PNG made in the browser with the verdict badge (OFFER TRAP, SMART SKIP, NEED, WANT), the amount, the feedback, and a `#PaisaRoast #SarvamAI` footer. Download it or share it with the native share sheet.
 
 ### Made for phones
-- **1-tap install (PWA):** installable on a phone home screen (manifest, icons, service worker) and opens full screen like an app. On Android Chrome an **Install App** button appears in the top bar and in a banner. On iPhone and iPad, Safari shows a short tip: **Share → Add to Home Screen**.
-- **Privacy badge:** the top of the app shows **DPDP · On-device data · No bank login · No SMS**.
-- **Clean first visit:** new visitors start with an empty dashboard and a welcome banner offering **Set my budget** or **Load sample data**. Sample data is never added unless you ask for it, and **Reset / Clear demo data** removes only the sample entries.
+- **1-tap install (PWA):** installable on a phone home screen (manifest, icons, service worker) and opens full screen like an app. Open **More → Install app** and tap **Install App** when it is available. On iPhone and iPad, tap **Share → Add to Home Screen**.
+- **Privacy badge:** the footer shows **DPDP · On-device data · No bank login · No SMS**.
+- **Clean first visit:** new visitors start with an empty dashboard. Set a budget or choose **Load sample data** in **More**. Sample data is never added unless you ask for it, and **Clear sample data** removes only the sample entries.
 
 ### Private and safe to run publicly
 - **Private per-visitor storage:** expenses, skips (Money Saved), monthly budget, savings goal, persona, language and the onboarding flag are kept in each visitor's own browser (`localStorage`). No sign-up, no database, and visitors never see or overwrite each other's data. The server keeps no user data.
 - **Indian time:** "today", the 7-day chart and monthly budget boundaries always use India Standard Time (Asia/Kolkata), even when the server runs in UTC.
-- **Sarvam credit protection:** every Sarvam call is rate limited per visitor IP (default 15 calls per hour) and by a global daily cap (default 150 calls per IST day). When a limit is reached, roasts and translations use the built-in offline engine and voice endpoints reply with a clear message.
+- **Sarvam credit protection:** every Sarvam call is rate limited per visitor IP (default 15 calls per hour) and by a global daily cap (default 150 calls per IST day). When a limit is reached, feedback and translations use the built-in offline engine and voice endpoints reply with a clear message.
 
 ## Tech stack
 
@@ -105,7 +112,7 @@ paisaroast/
 │   ├── index.html     # Mobile-first UI
 │   ├── app.js         # UI logic, localStorage store, recorder, install prompt, share target, canvas share card
 │   ├── i18n.js        # Marathi and Hindi interface translations
-│   ├── local-engine.js # On-device parsing and offline roasts
+│   ├── local-engine.js # On-device parsing and offline guidance
 │   ├── styles.css
 │   ├── manifest.json  # PWA manifest with Web Share Target
 │   ├── sw.js          # Service worker (app shell cache)
@@ -158,7 +165,7 @@ SARVAM_API_KEY="" PORT=4100 npm start
 
    Do not set `PORT`; Render provides it and the server reads it automatically.
 5. Click **Create Web Service**. Render builds the app and gives it an HTTPS address such as `https://paisaroast.onrender.com`. HTTPS is required for the microphone, home-screen install and UPI share target.
-6. Open the link on an Android phone in Chrome and tap **Install App**. After installing, PaisaRoast appears in the Android share sheet for shared text.
+6. Open the link on an Android phone in Chrome and open **More**, then tap **Install App**. After installing, PaisaRoast appears in the Android share sheet for shared text.
 
 On the free instance the server sleeps after inactivity, so the first visit after a while can take a few seconds to load. Visitor data is not affected, because it lives in each phone's browser.
 

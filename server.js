@@ -1,6 +1,6 @@
 /**
  * PaisaRoast server
- * Voice-first Indian expense tracker and spend-roast agent powered by Sarvam AI.
+ * Voice-first Indian money-saving habit app powered by Sarvam AI.
  *
  * Sarvam products used:
  *  - Saaras / Saarika speech-to-text  (POST /speech-to-text)
@@ -441,7 +441,7 @@ function normVerdict(v, fallback) {
 
 async function analyzeExpense({ text, parsed, source, summary, persona }) {
   const local = fallbackExpenseAnalysis({ text, parsed, summary, persona });
-  const system = 'You are PaisaRoast, an Indian personal-finance assistant that logs daily expenses and roasts bad spending to help people save money. ' +
+  const system = 'You are PaisaRoast, an Indian personal-finance assistant that logs daily expenses and gives helpful, memorable feedback to help people save money. ' +
     'Persona: ' + PERSONA_STYLE[persona] + ' ' +
     'The user input may be English, Hinglish, Hindi, Marathi or an Indian bank/UPI SMS. Understand amounts written as words (e.g. "paanch sau" = 500, "dedh hazaar" = 1500). ' +
     'Classify verdict: NEED = essential (groceries, rent, bills, medicine, commute, education); WANT = non-essential but deliberate treat; OFFER_TRAP = purchase driven by a sale, coupon, discount, cashback, FOMO or impulse. ' +

@@ -231,7 +231,7 @@
     if (state.lastExpense && String(state.lastExpense.id) === String(id)) {
       state.lastExpense = null;
       $('roastCard').classList.add('hidden');
-      ['roastAmount', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'roastLive'].forEach((key) => { $(key).textContent = ''; });
+      ['roastAmount', 'roastBudget', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'roastLive'].forEach((key) => { $(key).textContent = ''; });
     }
     stopAudio();
     if (editingExpenseId != null && String(editingExpenseId) === String(id)) closeEditExpense();
@@ -312,6 +312,38 @@
     return data;
   }
 
+  // ---------------------------------------------------------------- main navigation
+  const VIEWS = ['home', 'check', 'insights'];
+  function selectView(name, opts = {}) {
+    if (!VIEWS.includes(name)) name = 'home';
+    VIEWS.forEach((v) => {
+      const active = v === name;
+      const tab = $('main-tab-' + v);
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      $('view-' + v).classList.toggle('hidden', !active);
+    });
+    if (opts.updateHash !== false) {
+      try { history.replaceState(null, '', location.pathname + location.search + '#' + name); } catch (_) {}
+    }
+    if (opts.scroll) window.scrollTo({ top: 0, behavior: 'auto' });
+    if (opts.focus) $('main-tab-' + name).focus({ preventScroll: true });
+  }
+  function viewFromHash() {
+    const h = location.hash.slice(1);
+    if (VIEWS.includes(h)) return { view: h, target: null };
+    const target = h ? $(h) : null;
+    const panel = target && target.closest('.view');
+    if (panel) return { view: panel.id.replace('view-', ''), target };
+    return { view: 'home', target: null };
+  }
+  function applyHash() {
+    const { view, target } = viewFromHash();
+    selectView(view, { updateHash: false });
+    if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+
   const settings = () => (state.data && state.data.settings) || { persona: 'parent', language: 'en-IN', monthlyBudget: 15000 };
 
   // ------------------------------------------------------------------ render
@@ -320,17 +352,9 @@
     const s = data.summary;
     $('safeToday').textContent = inr(s.safeToday);
     $('safeToday').classList.toggle('neg', s.safeToday < 0);
-    $('dailyLimitText').textContent = 'Daily limit ' + inr(s.dailyLimit) + ' · ' + s.daysLeft + ' day' + (s.daysLeft > 1 ? 's' : '') + ' left';
     $('spentToday').textContent = inr(s.spentToday);
-    $('spentMonth').textContent = inr(s.spentMonth);
     $('remainingMonth').textContent = inr(s.remainingMonth);
     $('savedMonth').textContent = inr(s.savedMonth);
-    $('budgetText').textContent = inr(s.monthlyBudget);
-    const pct = s.monthlyBudget > 0 ? Math.min(100, Math.max(0, (s.spentMonth / s.monthlyBudget) * 100)) : 0;
-    $('ringPct').textContent = Math.round(pct) + '%';
-    const C = 2 * Math.PI * 52;
-    $('ringFg').style.strokeDashoffset = String(C - (C * pct) / 100);
-    $('ringFg').style.stroke = pct > 90 ? '#e8352b' : pct > 70 ? '#f2a516' : '#ff6b2c';
     $('monthLabel').textContent = new Date(s.monthKey + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
     // split
@@ -353,24 +377,24 @@
     }).join('');
 
     // categories
-    const cats = Object.entries(s.byCategory);
-    const cmax = Math.max(...cats.map((c) => c[1]), 1);
-    $('categories').innerHTML = cats.length ? cats.slice(0, 7).map(([k, val]) =>
-      '<div class="cat"><span>' + (CAT_EMOJI[k] || '💸') + ' ' + esc(k) + '</span><div class="track"><div class="fill" style="width:' + (val / cmax) * 100 + '%"></div></div><b>' + inr(val) + '</b></div>').join('')
-      : '<p class="empty">No spending yet this month.</p>';
+    $('categories').innerHTML = categoryHtml(Object.entries(s.byCategory), s.spentMonth);
 
     // expenses
-    $('expCount').textContent = data.expenses.length ? data.expenses.length + ' logged' : '';
-    $('expenseList').innerHTML = data.expenses.length ? data.expenses.map((e) => {
+    const allExpenses = [...loadLocal().expenses].sort(byDateDesc);
+    $('expCount').textContent = allExpenses.length ? allExpenses.length + ' logged' : '';
+    const expenseHtml = (e) => {
       const when = formatWhen(e.date);
       const src = e.source === 'voice' ? '🎙️' : e.source === 'sms' ? '📩' : '⌨️';
-      return '<li class="item" data-id="' + esc(e.id) + '"><div class="emoji">' + (CAT_EMOJI[e.category] || '💸') + '</div>' +
+      return '<li class="item" data-id="' + esc(e.id) + '"><div class="emoji" aria-hidden="true">' + (CAT_EMOJI[e.category] || '💸') + '</div>' +
         '<div class="expense-info"><div class="t">' + esc(expenseName(e)) + '</div>' +
         '<div class="m"><span class="mini-badge ' + esc(e.verdict) + '" style="background:var(--' + (e.verdict === 'NEED' ? 'need' : e.verdict === 'WANT' ? 'want' : 'trap') + ')">' + esc(VERDICT_LABEL[e.verdict] || e.verdict) + '</span>' + src + ' ' + esc(when) + (e.demo ? ' · sample' : '') + '</div>' +
         '<div class="m">' + esc(e.category || 'Other') + (e.recurring ? '<span class="recurring-badge">🔁 Monthly Recurring</span>' : '') + '</div></div>' +
         '<div class="amt">' + inr(e.amount) + '</div>' +
-        '<div class="expense-actions"><button type="button" class="small-btn edit-exp" aria-label="Edit ' + esc(expenseName(e)) + '">Edit</button><button type="button" class="small-btn danger del-exp" title="Delete" aria-label="Delete ' + esc(expenseName(e)) + '">Delete</button><button type="button" class="small-btn share-exp" title="Share roast card" aria-label="Share roast card">📤</button></div></li>';
-    }).join('') : '<li class="empty">Nothing logged yet. Say it, type it, or paste a UPI SMS. 👆</li>';
+        '<div class="expense-actions"><button type="button" class="small-btn edit-exp" aria-label="Edit ' + esc(expenseName(e)) + '">Edit</button><button type="button" class="small-btn share-exp" title="Share card" aria-label="Share card">Share</button><button type="button" class="small-btn del-exp" title="Delete" aria-label="Delete ' + esc(expenseName(e)) + '">Delete</button></div></li>';
+    };
+    const empty = '<li class="empty">Nothing logged yet. Say it, type it, or paste a UPI SMS. 👆</li>';
+    $('expenseList').innerHTML = data.expenses.length ? data.expenses.map(expenseHtml).join('') : empty;
+    $('recentExpenseList').innerHTML = allExpenses.length ? allExpenses.slice(0, 3).map(expenseHtml).join('') : empty;
 
     // skips
     $('skipsBlock').classList.toggle('hidden', !data.skips.length);
@@ -379,7 +403,8 @@
     $('demoBanner').classList.toggle('hidden', !data.demo);
     $('welcomeBanner').classList.toggle('hidden', !!data.onboarded || !!data.demo || data.expenses.length > 0 || data.skips.length > 0);
     renderHabits(s);
-    $('personaChip').textContent = PERSONA_LABEL[data.settings.persona] || PERSONA_LABEL.parent;
+    $('loadDemoBtn').classList.toggle('hidden', !!data.demo);
+    $('clearDemoBtn2').classList.toggle('hidden', !data.demo);
     $('langSelect').value = data.settings.language;
     $('langSelect2').value = data.settings.language;
     document.querySelectorAll('.persona-opt').forEach((b) => {
@@ -390,10 +415,10 @@
     $('simpleModeToggle').checked = !!data.settings.simpleMode;
     $('localOnlyToggle').checked = !!data.settings.localOnly;
     if (data.settings.localOnly) {
-      $('micStatus').textContent = 'Local-only mode is on. Type your expense below; your entry stays in this browser.';
+      $('micStatus').textContent = 'Local-only mode is on. Type your expense; it stays in this browser.';
       $('engineBanner').classList.add('hidden');
     } else if ($('micStatus').dataset.localOnly === 'true') {
-      $('micStatus').textContent = 'Tap and say it: "Swiggy pe 420 ka biryani, 50% off coupon se"';
+      $('micStatus').textContent = 'Say what you spent in your own language.';
     }
     $('micStatus').dataset.localOnly = String(!!data.settings.localOnly);
     if (window.PaisaI18n) window.PaisaI18n.setLanguage(data.settings.language);
@@ -402,9 +427,9 @@
   function engineNote(engine, note, code) {
     if (engine === 'local') return 'Processed on this device';
     if (engine === 'sarvam') return 'Analysed by Sarvam LLM';
-    if (code === 'rate_limited') return 'Offline roast engine (demo AI limit reached for now, try again later)';
-    if (code === 'insufficient_quota_error') return 'Offline roast engine (Sarvam API: no credits available on this key)';
-    return 'Offline roast engine' + (note ? ' (' + note + ')' : '');
+    if (code === 'rate_limited') return 'Offline guidance (demo AI limit reached for now, try again later)';
+    if (code === 'insufficient_quota_error') return 'Offline guidance (Sarvam API: no credits available on this key)';
+    return 'Offline guidance' + (note ? ' (' + note + ')' : '');
   }
 
   async function refreshHealth() {
@@ -419,10 +444,10 @@
       }
       const le = h.sarvam.lastError;
       if (!h.sarvam.configured) {
-        banner.textContent = '⚠️ SARVAM_API_KEY is not set on the server. Running with the built-in offline roast engine.';
+        banner.textContent = '⚠️ SARVAM_API_KEY is not set on the server. Running with built-in offline guidance.';
         banner.classList.remove('hidden');
       } else if (le && le.code === 'insufficient_quota_error') {
-        banner.textContent = '⚠️ Sarvam AI key has no credits right now, so roasts use the built-in offline engine. Add credits and everything switches back to Sarvam automatically.';
+        banner.textContent = '⚠️ Sarvam AI key has no credits right now, so feedback uses built-in offline guidance. Add credits and everything switches back to Sarvam automatically.';
         banner.classList.remove('hidden');
       } else {
         banner.classList.add('hidden');
@@ -485,15 +510,25 @@
   }
 
   // ------------------------------------------------------------------ logging
+  function renderExpenseBudget() {
+    const e = state.lastExpense;
+    if (!e) { $('roastBudget').textContent = ''; return; }
+    const s = computeSummary(loadLocal());
+    const pct = s.monthlyBudget > 0 ? Math.round(Number(e.amount) / s.monthlyBudget * 1000) / 10 : 0;
+    $('roastBudget').textContent = pct + '% of your monthly budget';
+  }
+
   function showExpense(resp) {
     const e = resp.expense;
     state.lastExpense = e;
+    selectView('home');
     $('roastCard').classList.remove('hidden');
     const badge = $('roastBadge');
     badge.textContent = VERDICT_LABEL[e.verdict] || e.verdict;
     badge.className = 'badge ' + e.verdict;
     $('roastMeta').textContent = (PERSONA_LABEL[resp.persona] || '').replace(/^\S+\s/, '') + ' · ' + (e.source === 'voice' ? 'voice' : e.source === 'sms' ? 'UPI SMS' : 'typed');
     $('roastAmount').textContent = inr(e.amount) + ' · ' + (e.merchant && e.merchant !== 'Unknown' ? e.merchant : e.item || '') + (e.category ? ' · ' + e.category : '');
+    renderExpenseBudget();
     $('roastText').textContent = '“' + (e.roastLocal || e.roast) + '”';
     $('roastTip').textContent = e.tipLocal || e.tip || '';
     $('roastTip').classList.toggle('hidden', !(e.tipLocal || e.tip));
@@ -536,7 +571,7 @@
 
   async function startRecording() {
     if (isLocalOnly()) {
-      toast('Local-only mode is on. Type your expense below; your entry stays in this browser.', 4500);
+      toast('Local-only mode is on. Type your expense; it stays in this browser.', 4500);
       selectTab('text');
       $('textInput').focus();
       return;
@@ -663,7 +698,7 @@
     ctx.fillStyle = '#ECFDF5'; roundRect(ctx, 80, 80, 96, 96, 28); ctx.fill();
     ctx.font = '60px ' + F; ctx.textAlign = 'center'; ctx.fillText('🔥', 128, 150);
     ctx.textAlign = 'left'; ctx.fillStyle = '#1C1917'; ctx.font = '800 64px ' + F; ctx.fillText('PaisaRoast', 200, 150);
-    ctx.fillStyle = '#57534E'; ctx.font = '500 30px ' + F; ctx.fillText('Track. Get roasted. Save more.', 202, 190);
+    ctx.fillStyle = '#57534E'; ctx.font = '500 30px ' + F; ctx.fillText('Track spending. Build saving habits.', 202, 190);
 
     // badge
     const colors = { 'OFFER TRAP': '#C2410C', NEED: '#15803D', WANT: '#B45309', 'SMART SKIP': '#15803D', SKIP: '#C2410C', BUY: '#15803D' };
@@ -726,9 +761,8 @@
     const ua = navigator.userAgent || '';
     return /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   }
-  function tipDismissed() { try { return localStorage.getItem(INSTALL_TIP_KEY) === '1'; } catch (_) { return false; } }
   function showInstallUI(on) {
-    $('installBanner').classList.toggle('hidden', !on);
+    $('installBannerBtn').classList.toggle('hidden', !on);
   }
   async function promptInstall() {
     if (!deferredInstall) return;
@@ -738,18 +772,20 @@
     try { ev.prompt(); await ev.userChoice; } catch (_) {}
   }
   function setupInstall() {
+    const installed = () => {
+      deferredInstall = null;
+      showInstallUI(false);
+      $('installHelp').textContent = 'PaisaRoast is installed on this device.';
+    };
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstall = e;
       if (!isStandalone()) showInstallUI(true);
     });
-    window.addEventListener('appinstalled', () => { deferredInstall = null; showInstallUI(false); $('iosInstallTip').classList.add('hidden'); });
+    window.addEventListener('appinstalled', installed);
     $('installBannerBtn').addEventListener('click', promptInstall);
-    $('iosInstallClose').addEventListener('click', () => {
-      $('iosInstallTip').classList.add('hidden');
-      try { localStorage.setItem(INSTALL_TIP_KEY, '1'); } catch (_) {}
-    });
-    if (isIOS() && !isStandalone() && !tipDismissed()) $('iosInstallTip').classList.remove('hidden');
+    if (isStandalone()) installed();
+    else if (isIOS()) $('installHelp').textContent = 'On iPhone or iPad, tap Share, then Add to Home Screen.';
   }
 
   // ------------------------------------------------------------------ shared UPI SMS (Web Share Target)
@@ -776,6 +812,7 @@
     ['shared_title', 'shared_text', 'shared_url', 'title', 'text', 'url'].forEach((k) => q.delete(k));
     const rest = q.toString();
     try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (_) {}
+    selectView('home');
     if (looksLikeSms(shared)) {
       selectTab('sms');
       $('smsInput').value = shared;
@@ -930,10 +967,7 @@
 
   function renderHabits(s) {
     const d = loadLocal();
-    const daily = Math.max(0, (s.monthlyBudget - s.spentMonth) / s.daysLeft);
     const streak = savingStreak(d.savedItems);
-    $('habitDaily').textContent = inr(daily);
-    $('habitDays').textContent = 'Remaining budget ÷ ' + s.daysLeft + ' day' + (s.daysLeft === 1 ? '' : 's') + ' left, including today';
     $('habitSaved').textContent = inr(s.savedTotal);
     $('habitStreak').textContent = '🔥 ' + streak + '-day saving streak';
     $('habitBudgetText').textContent = inr(s.spentMonth) + ' / ' + inr(s.monthlyBudget);
@@ -942,7 +976,6 @@
     $('habitGoalTitle').textContent = '🎯 ' + d.settings.savingsGoalName;
     $('habitGoalText').textContent = inr(s.savedTotal) + ' / ' + inr(d.settings.savingsGoal);
     setProgress('habitGoalProgress', 'habitGoalFill', d.settings.savingsGoal > 0 ? s.savedTotal / d.settings.savingsGoal * 100 : 0);
-    $('habitCategories').innerHTML = categoryHtml(Object.entries(s.byCategory), s.spentMonth);
 
     $('coolingCount').textContent = d.coolingOff.length ? d.coolingOff.length + ' parked · ' + inr(sumAmt(d.coolingOff)) : '';
     $('coolingList').innerHTML = d.coolingOff.length ? [...d.coolingOff].sort((a, b) => a.readyAt - b.readyAt).map((c) =>
@@ -958,7 +991,8 @@
     const monthly = r2(sumAmt(recurring));
     $('recurringMonthly').textContent = inr(monthly) + '/mo';
     $('recurringAnnual').textContent = inr(monthly * 12) + '/yr';
-    $('recurringCount').textContent = recurring.length ? recurring.length + ' active' : '';
+    $('recurringCount').textContent = recurring.length ? recurring.length + ' active' : inr(0) + '/mo';
+    $('recurringCard').classList.toggle('is-empty', !recurring.length);
     $('recurringList').innerHTML = recurring.length ? [...recurring].sort((a, b) => Number(b.amount) - Number(a.amount)).map((e) =>
       '<li class="habit-item" data-id="' + esc(e.id) + '"><div class="habit-item-head"><div><div class="t">' + esc(expenseName(e)) + '</div><div class="m">' +
       esc(e.category || 'Other') + ' · ' + inr(Number(e.amount) * 12) + '/yr</div></div><b>' + inr(e.amount) + '/mo</b></div>' +
@@ -981,9 +1015,14 @@
     ['skippedBtn', 'coolOffBtn', 'boughtBtn'].forEach((id) => { $(id).disabled = true; });
   }
 
+  function fillBudgetForm() {
+    const st = loadLocal().settings;
+    $('habitBudget').value = st.monthlyBudget;
+    $('habitGoalName').value = st.savingsGoalName;
+    $('habitGoalTarget').value = st.savingsGoal;
+  }
   function closeHabitsForm() {
-    $('habitsForm').classList.add('hidden');
-    $('editHabitsBtn').setAttribute('aria-expanded', 'false');
+    fillBudgetForm();
   }
 
   function openEditExpense(id) {
@@ -1100,31 +1139,20 @@
     editReturnFocus = null;
     showAllExpenses = false;
     closeHabitsForm();
-    ['voiceText', 'textInput', 'smsInput', 'buyItem', 'buyPrice', 'buyReason', 'habitBudget', 'habitGoalName', 'habitGoalTarget', 'budgetInput',
+    ['voiceText', 'textInput', 'smsInput', 'buyItem', 'buyPrice', 'buyReason', 'habitBudget', 'habitGoalName', 'habitGoalTarget',
       'editExpenseItem', 'editExpenseAmount'].forEach((id) => { $(id).value = ''; });
-    ['roastAmount', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'buyMeta', 'buyRoast', 'buyTip', 'buyAlt', 'buyEngine', 'smsPreview'].forEach((id) => { $(id).textContent = ''; });
+    ['roastAmount', 'roastBudget', 'roastText', 'roastTip', 'roastMeta', 'roastEngine', 'buyMeta', 'buyRoast', 'buyTip', 'buyAlt', 'buyEngine', 'smsPreview'].forEach((id) => { $(id).textContent = ''; });
     $('logRecurring').checked = false;
     $('editExpenseRecurring').checked = false;
     const canvas = $('shareCanvas');
     const ctx = canvas.getContext('2d');
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     selectTab('voice');
-    if (typeof resetPendingPersona === 'function') resetPendingPersona();
+    selectView('home');
   }
 
-  let resetPendingPersona = null;
 
   function bindHabits() {
-    $('editHabitsBtn').addEventListener('click', () => {
-      const st = loadLocal().settings;
-      $('habitBudget').value = st.monthlyBudget;
-      $('habitGoalName').value = st.savingsGoalName;
-      $('habitGoalTarget').value = st.savingsGoal;
-      $('habitsForm').classList.remove('hidden');
-      $('editHabitsBtn').setAttribute('aria-expanded', 'true');
-      $('habitBudget').focus();
-    });
-    $('cancelHabitsBtn').addEventListener('click', closeHabitsForm);
     $('habitsForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const budget = Number($('habitBudget').value);
@@ -1222,6 +1250,7 @@
       if (state.lastExpense && state.lastExpense.id === e.id) {
         state.lastExpense = { ...state.lastExpense, ...e };
         $('roastAmount').textContent = inr(e.amount) + ' · ' + expenseName(e) + ' · ' + e.category;
+        renderExpenseBudget();
       }
       closeEditExpense();
       refresh();
@@ -1398,8 +1427,7 @@
     preference('simpleModeToggle', 'simpleMode', 'Simple / Large-Text Mode');
     preference('localOnlyToggle', 'localOnly', 'Local-only mode');
 
-    $('settingsExportJsonBtn').addEventListener('click', exportJson);
-    ['restoreJsonBtn', 'settingsRestoreJsonBtn'].forEach((id) => $(id).addEventListener('click', () => $('restoreJsonInput').click()));
+    ['restoreJsonBtn'].forEach((id) => $(id).addEventListener('click', () => $('restoreJsonInput').click()));
     $('restoreJsonInput').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
@@ -1440,6 +1468,7 @@
       const previous = activeDialog;
       if (!previous && next) returnFocus = document.activeElement;
       activeDialog = next;
+      $('settingsBtn').setAttribute('aria-expanded', String(!$('settingsSheet').classList.contains('hidden')));
       document.querySelector('.app').inert = !!next;
       dialogs.forEach((d) => { d.inert = !!next && d !== next; });
       if (next) {
@@ -1537,9 +1566,9 @@
     }));
 
     // list actions
-    $('expenseList').addEventListener('click', async (ev) => {
+    const onExpenseAction = async (ev) => {
       const li = ev.target.closest('.item'); if (!li) return;
-      const e = state.data.expenses.find((x) => x.id === li.dataset.id); if (!e) return;
+      const e = loadLocal().expenses.find((x) => x.id === li.dataset.id); if (!e) return;
       if (ev.target.closest('.edit-exp')) {
         openEditExpense(e.id);
       } else if (ev.target.closest('.del-exp')) {
@@ -1548,7 +1577,8 @@
         state.lastExpense = e;
         openShare({ badge: VERDICT_LABEL[e.verdict] || e.verdict, amount: e.amount, title: 'spent on ' + (e.merchant && e.merchant !== 'Unknown' ? e.merchant : e.item || 'something'), quote: e.roastLocal || e.roast, persona: (PERSONA_LABEL[e.persona || settings().persona] || '').replace(/^\S+\s/, '') });
       }
-    });
+    };
+    ['expenseList', 'recentExpenseList'].forEach((id) => $(id).addEventListener('click', onExpenseAction));
     $('skipList').addEventListener('click', async (ev) => {
       const li = ev.target.closest('.item'); if (!li || !ev.target.closest('.del-skip')) return;
       const d = loadLocal(); d.skips = d.skips.filter((x) => x.id !== li.dataset.id); saveLocal(d); refresh();
@@ -1642,47 +1672,49 @@
     // settings
     const openSettings = () => {
       const st = loadLocal().settings;
-      $('budgetInput').value = st.monthlyBudget;
-      $('settingsGoalName').value = st.savingsGoalName;
-      $('settingsGoalTarget').value = st.savingsGoal;
+      fillBudgetForm();
       $('langSelect2').value = st.language;
       $('settingsSheet').classList.remove('hidden');
+      $('settingsBtn').setAttribute('aria-expanded', 'true');
+      $('settingsSheet').querySelector('.sheet-body').scrollTop = 0;
       refreshHealth();
     };
     $('settingsBtn').addEventListener('click', openSettings);
-    $('editBudgetBtn').addEventListener('click', openSettings);
     $('closeSettings').addEventListener('click', () => $('settingsSheet').classList.add('hidden'));
     $('settingsSheet').addEventListener('click', (e) => { if (e.target === $('settingsSheet')) $('settingsSheet').classList.add('hidden'); });
-    let pendingPersona = null;
+    $('langSelect2').addEventListener('change', (e) => onLang(e.target.value));
     document.querySelectorAll('.persona-opt').forEach((b) => b.addEventListener('click', () => {
-      pendingPersona = b.dataset.persona;
-      document.querySelectorAll('.persona-opt').forEach((x) => x.classList.toggle('on', x === b));
+      if (!PERSONAS_OK.includes(b.dataset.persona)) return;
+      const d = loadLocal();
+      d.settings.persona = b.dataset.persona;
+      saveLocal(d);
+      refresh();
+      toast('Feedback style saved');
     }));
-    $('saveSettings').addEventListener('click', async () => {
-      try {
-        const budget = Number($('budgetInput').value);
-        if (!(budget > 0) || budget > 1e9) { toast('Monthly budget must be a positive number.'); return; }
-        const goalName = $('settingsGoalName').value.trim().slice(0, 60);
-        const goalTarget = Number($('settingsGoalTarget').value);
-        if (!goalName) { toast('Enter a name for your savings goal.'); return; }
-        if (!Number.isFinite(goalTarget) || goalTarget < 0.01 || goalTarget > 1e9) { toast('Savings target must be a positive number.'); return; }
-        const d = loadLocal();
-        const lang = $('langSelect2').value;
-        const languageChanged = !!LANGS[lang] && lang !== d.settings.language;
-        if (languageChanged) d.settings.language = lang;
-        d.settings.monthlyBudget = Math.round(budget * 100) / 100;
-        d.settings.savingsGoalName = goalName;
-        d.settings.savingsGoal = r2(goalTarget);
-        if (pendingPersona && PERSONAS_OK.includes(pendingPersona)) d.settings.persona = pendingPersona;
-        d.onboarded = true;
-        saveLocal(d);
-        refresh();
-        pendingPersona = null;
-        $('settingsSheet').classList.add('hidden');
-        if (languageChanged) await onLang(lang);
-        toast('Settings saved');
-      } catch (err) { toast(err.message); }
+
+    // main tabs
+    const mainTabs = [...document.querySelectorAll('.main-tab')];
+    mainTabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => selectView(tab.dataset.view, { scroll: true }));
+      tab.addEventListener('keydown', (e) => {
+        let next = -1;
+        if (e.key === 'ArrowRight') next = (index + 1) % mainTabs.length;
+        else if (e.key === 'ArrowLeft') next = (index - 1 + mainTabs.length) % mainTabs.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = mainTabs.length - 1;
+        if (next < 0) return;
+        e.preventDefault();
+        selectView(mainTabs[next].dataset.view, { scroll: true, focus: true });
+      });
     });
+    $('seeAllExpenses').addEventListener('click', (e) => {
+      e.preventDefault();
+      selectView('insights');
+      $('historyCard').scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+      $('historyCard').setAttribute('tabindex', '-1');
+      $('historyCard').focus({ preventScroll: true });
+    });
+    window.addEventListener('hashchange', applyHash);
 
     const loadDemo = async () => {
       const generation = dataGeneration;
@@ -1709,20 +1741,8 @@
       $('roastCard').classList.add('hidden');
       toast('Demo data cleared');
     };
-    $('welcomeDemoBtn').addEventListener('click', loadDemo);
-    $('welcomeStartBtn').addEventListener('click', () => {
-      const d = loadLocal(); d.onboarded = true; saveLocal(d); refresh();
-      openSettings();
-    });
     $('loadDemoBtn').addEventListener('click', loadDemo);
-    $('clearDemoBtn').addEventListener('click', clearDemo);
     $('clearDemoBtn2').addEventListener('click', clearDemo);
-    $('resetAllBtn').addEventListener('click', wipeAllData);
-    resetPendingPersona = () => {
-      pendingPersona = null;
-      $('settingsGoalName').value = '';
-      $('settingsGoalTarget').value = '';
-    };
     bindHabits();
     bindAccessibilityAndBackup();
 
@@ -1741,7 +1761,7 @@
       const blob = await canvasBlob();
       const file = new File([blob], 'paisaroast-card.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'PaisaRoast', text: 'My spend roast 🔥 #PaisaRoast #SarvamAI' }); } catch (_) {}
+        try { await navigator.share({ files: [file], title: 'PaisaRoast', text: 'Building better saving habits with #PaisaRoast #SarvamAI' }); } catch (_) {}
       } else {
         $('downloadCardBtn').click();
         toast('Sharing not supported here, downloaded the card instead.');
@@ -1760,6 +1780,7 @@
       $('langSelect2').innerHTML = opts;
       // First visit starts clean: sample data is only loaded if the visitor asks for it.
       refresh();
+      applyHash();
       handleSharedText();
     } catch (e) { toast('Could not load data: ' + e.message); }
     refreshHealth();

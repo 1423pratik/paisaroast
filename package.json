@@ -1,7 +1,7 @@
 {
   "name": "paisaroast",
   "version": "1.0.0",
-  "description": "PaisaRoast — Voice-first Indian Expense Tracker & Spend-Roast Agent built with Sarvam AI",
+  "description": "PaisaRoast — Voice-first Indian money-saving habit app built with Sarvam AI",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
