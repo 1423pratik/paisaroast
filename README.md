@@ -1,25 +1,79 @@
-# PaisaRoast 🔥
+# PaisaRoast
 
 **Track spending. Build saving habits.**
 
-PaisaRoast is a mobile-first, voice-first Indian money-saving app. In about two seconds, you log what you spent in your own language by speaking, typing, tapping a quick-add button, pasting a UPI/bank SMS, or sharing that SMS from your messages app. It tags each expense as **Need**, **Want**, or **Offer Trap**, shows how it fits into your daily and monthly budget, and gives you a witty, memorable tip to help you pause and save. You can choose the tone of these tips: **Strict Indian Parent**, **Sarcastic Best Friend**, or **Calm Financial Coach**. Before you buy something, you can ask **"Should I buy this?"**, and every impulse purchase you skip is added to your **Money Saved** counter.
+PaisaRoast is a mobile-first installable web app that helps people in India understand their spending, stay within a budget and save toward their goals. Log expenses by speaking, typing, using quick-add buttons or pasting a bank or UPI message. Check planned purchases against your budget and review your spending patterns over time.
 
-**Live app:** https://paisaroast.onrender.com/
+**Live app:** [https://paisaroast.onrender.com/](https://paisaroast.onrender.com/)
 
 **Hackathon:** Sarvam AI Year-End Hackathon
+
 **Track:** Resolution 03: Save More Money
-**Repository:** https://github.com/1423pratik/paisaroast
+
+**Repository:** [https://github.com/1423pratik/paisaroast](https://github.com/1423pratik/paisaroast)
+
+## Run locally
+
+Requires Node.js 18 or later.
+
+1. Clone the repository and install the dependencies:
+
+   ```bash
+   git clone https://github.com/1423pratik/paisaroast.git
+   cd paisaroast
+   npm install
+   ```
+
+2. Create a `.env` file from `.env.example`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   On Windows Command Prompt, use `copy .env.example .env`. Set `SARVAM_API_KEY` in `.env` to your Sarvam AI API key, available from [Sarvam Dashboard](https://dashboard.sarvam.ai) under Key Management. Keep this key private; `.env` is ignored by Git.
+
+3. Start the server:
+
+   ```bash
+   npm start
+   ```
+
+4. Open [http://127.0.0.1:4100](http://127.0.0.1:4100). The default port is **4100**; change it with `PORT`. On a phone, use your computer's LAN IP with the same port. Microphone access, home-screen installation and the share target require `localhost` or HTTPS.
+
+Alternatively, pass the key directly as an environment variable:
+
+```bash
+SARVAM_API_KEY=your_sarvam_api_key_here PORT=4100 npm start
+```
+
+To use the offline engine without spending Sarvam credits:
+
+```bash
+SARVAM_API_KEY="" PORT=4100 npm start
+```
+
+`ffmpeg` is optional. When installed, it converts browser recordings to 16 kHz WAV before sending them to speech-to-text.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests in `test/api.test.js` use Node.js's built-in test runner and start isolated servers on available ports. They check static pages, PWA assets, input validation, offline fallbacks and rate limits. Outbound network access is disabled, and rate-limit tests use mocked Sarvam responses. No API key is needed and no Sarvam credits are used.
 
 ## Using PaisaRoast
+
+The app has three main tabs, with additional settings grouped under **More**.
 
 - **Home:** see how much is safe to spend today, what you spent today and what remains this month. Log an expense, read the feedback and review your three most recent expenses.
 - **Check:** see how a planned purchase affects your budget, then skip it and save the money or pause it for 24 hours.
 - **Insights:** track savings and goals, spending patterns, recurring expenses, habit tips and your full expense history.
-- **More:** change language, Simple Mode, feedback style, budget and savings goal, privacy settings, backups, sample data and app installation.
+- **More (settings):** change language, Simple Mode, feedback style, budget and savings goal, privacy settings, backups, sample data and app installation.
 
 ## Why
 
-Most people in India pay by UPI many times a day, almost always from their phone, and lose track of small spends. Sales, coupons and late-night food offers quietly eat the monthly budget. Most budgeting apps fail because typing every spend is boring and linking a bank account or reading SMS feels invasive. PaisaRoast makes tracking take two seconds on a phone, needs no bank login and no SMS permission, and helps you build a daily saving habit with practical budget information.
+People in India make many small UPI payments throughout the day, and it is easy to lose track of them. PaisaRoast makes these expenses quick to record on a phone without requiring a bank login or SMS permissions, so users can decide how much to spend and how much to save.
 
 ## Sarvam AI products used
 
@@ -30,13 +84,13 @@ Most people in India pay by UPI many times a day, almost always from their phone
 | Text-to-Speech (Bulbul) | `bulbul:v3` | Speaks the feedback aloud in the selected language, with a different speaker per persona |
 | Translate (Mayura) | `mayura:v1` | Translates feedback, tips and verdicts into the 10 Indian languages below, which Bulbul then speaks |
 
-> Model names follow the current Sarvam API. `sarvam-m`, `bulbul:v2` and `saarika:v2.5` are deprecated on the API, so the app uses their current replacements. Each model can be overridden with the `SARVAM_*_MODEL` environment variables.
+Each model can be overridden with the `SARVAM_*_MODEL` environment variables.
 
 If Sarvam is unreachable, the key has no credits, or a rate limit is reached, the app keeps working with a built-in offline parser and guidance engine, and the device voice for speech. The UI shows which engine produced each response.
 
 ## Languages
 
-Feedback, tips and spoken replies are available in **English + 10 Indian languages**:
+PaisaRoast supports **11 languages**: English and 10 Indian languages. Feedback, tips and spoken replies are available in all of them.
 
 | Language | Code | Language | Code |
 | --- | --- | --- | --- |
@@ -67,7 +121,7 @@ PaisaRoast turns everyday expense tracking into a daily saving habit. These feat
 - **Recurring Silent Leaks:** mark subscriptions, bills and autopays as **Monthly Recurring** when logging or editing an expense. See the fixed monthly burn and annualized cost, and stop tracking payments you no longer want to monitor.
 - **Smart Habit Nudges:** deterministic, on-device suggestions based on your expenses, savings and cooling-off items, including top weekly spending categories, non-essential spending after 9 PM IST, recurring costs and saving streaks. These are general habit suggestions to verify before making financial decisions.
 - **Edit and delete expenses:** correct an expense's item, amount, category or recurring status, or delete it. Totals and charts update immediately.
-- **DPDP-ready data controls:** export expenses to CSV, download a full JSON backup, or wipe all local data after confirming. Existing saved expenses and skips from earlier versions are preserved.
+- **Data controls:** export expenses to CSV, download a full JSON backup, or wipe all local data after confirming. Existing saved expenses and skips from earlier versions are preserved.
 
 ## Features
 
@@ -117,35 +171,11 @@ paisaroast/
 │   ├── manifest.json  # PWA manifest with Web Share Target
 │   ├── sw.js          # Service worker (app shell cache)
 │   └── icons/
+├── test/
+│   └── api.test.js    # Offline API and static asset tests
 ├── .env.example
 └── package.json
 ```
-
-## Run locally
-
-```bash
-git clone https://github.com/1423pratik/paisaroast.git
-cd paisaroast
-npm install
-cp .env.example .env        # then put your Sarvam API key in .env
-npm start
-```
-
-Open http://127.0.0.1:4100 on your computer, or open the same address with your computer's LAN IP on your phone. Microphone access, home-screen install and the share target need `localhost` or HTTPS.
-
-Get a Sarvam API key from https://dashboard.sarvam.ai (Key Management). You can also pass it as an environment variable instead of using `.env`:
-
-```bash
-SARVAM_API_KEY=your_sarvam_api_key_here PORT=4100 npm start
-```
-
-To run without spending any Sarvam credits, start with an empty key. The app then uses the offline engine:
-
-```bash
-SARVAM_API_KEY="" PORT=4100 npm start
-```
-
-`ffmpeg` is optional. When it is installed, browser recordings are converted to 16 kHz WAV before they go to speech-to-text.
 
 ## Deploy on Render
 
@@ -185,7 +215,7 @@ On the free instance the server sleeps after inactivity, so the first visit afte
 | --- | --- | --- |
 | GET | `/api/health` | Server status, configured Sarvam models, call counters, IST time, rate-limit status |
 | GET | `/api/config` | Default settings, supported languages and personas |
-| POST | `/api/log-expense` | Analyse `text`, `voice` or `sms` input using the `context` (this visitor's settings, expenses, skips) sent by the browser; returns the analysed expense and roast for the browser to save |
+| POST | `/api/log-expense` | Analyse `text`, `voice` or `sms` input using the `context` (this visitor's settings, expenses, skips) sent by the browser; returns the analysed expense and feedback for the browser to save |
 | POST | `/api/parse-sms` | Preview SMS parsing |
 | POST | `/api/should-i-buy` | Pre-spend BUY / SKIP check using the `context` sent by the browser |
 | POST | `/api/bought-anyway` | Analyse an item you decided to buy after a check; the browser saves it |
@@ -196,9 +226,9 @@ On the free instance the server sleeps after inactivity, so the first visit afte
 
 Editing, tagging, deleting, settings, skips, clearing sample data and deleting all data happen in the browser.
 
-## Privacy
+## Privacy and DPDP
 
-Your expenses stay in your own browser. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the roast can use your budget; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser. PaisaRoast never asks for bank login, SMS access or contacts. The microphone is used only while you tap to speak.
+PaisaRoast stores saved expenses, savings and settings only in your browser's local storage on your device. There is no account or server-side database. When you log an expense or ask "Should I buy this?", the browser sends your budget summary inputs (settings, expense amounts, dates, categories and skips) along with the text so the feedback can take your budget into account; the server does not store them. Only the text or audio needed for transcription, analysis, translation or speech is sent to Sarvam AI. The API key stays on the server and is never sent to the browser. PaisaRoast never asks for bank login, SMS access or contacts. The microphone is used only while you tap to speak.
 
 The **Privacy & Data** section supports access and erasure controls in line with India's Digital Personal Data Protection (DPDP) Act: **Export CSV** downloads all logged expenses, **Export JSON** downloads a complete backup (settings, expenses, savings and cooling-off items), **Restore JSON backup** reads a previously exported backup on your device and, after confirmation, replaces the current browser data. **Wipe All Local Data** asks for confirmation before clearing this browser's local storage. Settings includes a privacy notice and an optional **Local-only mode**. When enabled, expenses, pasted SMS and purchase checks are processed entirely in the browser, and speech uses the device voice. Cloud voice recording is disabled in this mode; type the expense instead. Turning the mode on stops further online processing of your entries.
 
